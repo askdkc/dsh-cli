@@ -41,7 +41,7 @@ export function createLoadedContextRefresher(
         const assembly = await systemPrompt.assemble(assembleContextFor(target))
         if (!deps.owner.current() || target !== deps.agent()) return
         for (const section of assembly.sections) {
-          const text = renderPrompt({ sections: [section], contexts: [], tools: [], variables: assembly.variables })
+          const text = renderPrompt({ ...assembly, sections: [section], contexts: [], tools: [] })
           if (text.length > 0) sections.push({ name: section.name, text })
         }
         contexts.push(...renderContextSections(assembly))

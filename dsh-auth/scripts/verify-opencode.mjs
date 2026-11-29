@@ -385,7 +385,13 @@ for (const npm of ['@ai-sdk/anthropic', '@ai-sdk/openai', '@ai-sdk/openai-compat
       const metadata = protocol === 'google' ? { google: { thoughtSignature: 'signed_tool' } } : undefined
       const assistant = { role: 'assistant', content: [{ type: 'tool-call', id: 'call_image', name: 'search', arguments: '{}' }], source: { provider: 'opencode', model: 'future-model', replayState: { response: { kind: 'dsh-opencode', version: 1, provider: 'opencode', model: 'future-model', protocol }, blocks: [{ type: 'tool-call', providerOptions: metadata }] } } }
       await assert.rejects(collect(adapter.stream({ provider: 'opencode', model: 'future-model', messages: [assistant, { role: 'tool', toolCallId: 'call_image', content: [{ type: 'image', attachment: image }] }, { role: 'user', content: [{ type: 'image', attachment: image }] }] })))
-      assert.equal(targets.length, 2); assert(targets.every(target => target.width * target.height <= 4194304 && target.maxBytes === 1048576))
+      assert.equal(targets.length, 2)
+      for (const target of targets) {
+        assert(target.width * target.height <= 4194304)
+        assert.equal(target.maxBytes, 1048576)
+        assert.equal(target.maxImageBytes, 1048576)
+        assert.equal(target.imageTargetBytes, 1048576)
+      }
       assert(JSON.stringify(request).includes('AQID'))
     })
   })

@@ -26,6 +26,8 @@ const REQUEST_IMAGE_MAX_BYTES = 1024 * 1024
 const REQUEST_IMAGE_COUNT_DEFAULTS = {
   maxRequestImages: 50,
   imageOffloadCountQuantum: 10,
+  requestImageBudgetCount: 20,
+  requestImageMaxBytes: REQUEST_IMAGE_MAX_BYTES, // Older pi adapters read the cap here.
 }
 /** llm-pi-ai `DEFAULT_STREAM_IDLE_TIMEOUT_MS` (5 minutes). */
 const STREAM_IDLE_TIMEOUT_MS = 300_000
@@ -114,7 +116,6 @@ export function buildOAuthProfile(
     modelErrors: new Map(),
     maxRequestImageBytes: MAX_REQUEST_IMAGE_BYTES,
     requestImagePixelBudget: REQUEST_IMAGE_PIXEL_BUDGET,
-    requestImageMaxBytes: REQUEST_IMAGE_MAX_BYTES,
     ...REQUEST_IMAGE_COUNT_DEFAULTS,
   }
 }

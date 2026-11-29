@@ -73,6 +73,9 @@ checkout with dependencies installed, and `DEEPSEEK_API_KEY`. We aim to support
 current DSH APIs. Compatibility is checked against installed packages and the
 upstream default branch, without a release allowlist; see [ADAPTER.md](ADAPTER.md).
 
+Use a Node.js version supported by both the CLI and your Harness checkout. Harness
+`0.2.3-alpha.3` requires `^24.22.3 || >=26.13.1`.
+
 Clone recursively to fetch submodules. In an existing checkout, run
 `git submodule update --init --recursive` before installation.
 

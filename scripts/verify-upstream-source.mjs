@@ -63,7 +63,7 @@ try {
     if (!sourcePaths[name]?.length) throw new Error(`required upstream mapping missing: ${name}`)
   }
   for (const [name, entries] of Object.entries(sourcePaths)) {
-    const declarationOnly = frameworkNames.includes(name) || name === '@deepseek-ai/dsh-hmr' || name.startsWith('@deepseek-ai/dsh-session-format') || name === '@deepseek-ai/dsh-session-persistence' || name === '@deepseek-ai/dsh-session-persistence-jsonl'
+    const declarationOnly = frameworkNames.includes(name) || name === '@deepseek-ai/dsh-system-prompt' || name === '@deepseek-ai/dsh-hmr' || name.startsWith('@deepseek-ai/dsh-session-format') || name === '@deepseek-ai/dsh-session-persistence' || name === '@deepseek-ai/dsh-session-persistence-jsonl'
     sourcePaths[name] = entries.map(path => {
       if (!declarationOnly || path.includes('*')) return path
       if (!existsSync(path)) throw new Error(`upstream source missing: ${name}: ${path}`)

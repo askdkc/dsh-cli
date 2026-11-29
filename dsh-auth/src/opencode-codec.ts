@@ -15,7 +15,14 @@ export async function encodePrompt(options: GenerateOptions, model: OpenCodeMode
       if (block.offloaded || !model.inputModalities.includes('image')) return { type: 'text' as const, text: '[image omitted from this request]' }
       const store = attachments?.(); if (!store) throw new OpenCodeFailure('Image attachment service unavailable', 'ATTACHMENT_UNAVAILABLE')
       const { requestImageDimensions } = await import('@deepseek-ai/dsh-attachment')
-      const image = await store.readImageRequest(block.attachment, { ...requestImageDimensions(block.attachment.width, block.attachment.height, 4_194_304), maxBytes: 1024 * 1024 }, options.signal).catch(() => {
+      const perImageBytes = 1024 * 1024
+      const target = {
+        ...requestImageDimensions(block.attachment.width, block.attachment.height, 4_194_304),
+        maxBytes: perImageBytes, // Older attachment stores read this field.
+        maxImageBytes: perImageBytes,
+        imageTargetBytes: perImageBytes,
+      }
+      const image = await store.readImageRequest(block.attachment, target, options.signal).catch(() => {
         options.signal?.throwIfAborted()
         throw new OpenCodeFailure('Image attachment unavailable', 'ATTACHMENT_UNAVAILABLE')
       })

@@ -2183,7 +2183,7 @@ function disposeRootAndThen(ctx: Context, done: () => void, fallbackCode = 1): v
     logRestartEvent('dispose: child snapshot failed', { message: String(error) })
     process.stderr.write(`[dsh-cli] Could not record child processes before shutdown: ${String(error)}\n`)
   }
-  void Promise.resolve().then(() => withHostRootCapability(() => ctx.root.fiber.dispose())).then(
+  void Promise.resolve().then(() => withHostRootCapability(() => compositionRoot(ctx).fiber.dispose())).then(
     () => finish(done),
     () => finish(done),
   )
