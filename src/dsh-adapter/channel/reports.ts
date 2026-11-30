@@ -19,6 +19,13 @@ import { toolResultText } from './transcript.js'
 import type { CodeIntelligencePort } from '../../adapter/ports/code-intelligence.js'
 import { codeCapabilityLines } from '../code-intelligence-presenter.js'
 
+type NamedTools = readonly { name: string }[]
+
+function listRegisteredTools(registry: { getAll(): NamedTools } | { schemas(): NamedTools } | undefined): NamedTools {
+  if (!registry) return []
+  return 'getAll' in registry ? registry.getAll() : registry.schemas()
+}
+
 /** Local reports and filesystem actions, fenced to the originating binding. */
 export function createReportActions(ctx: Context, deps: {
   owner: Pick<ChannelOwner, 'current'>
@@ -47,11 +54,8 @@ export function createReportActions(ctx: Context, deps: {
   }
 
   const mcpStatus = (): string[] => {
-    type LegacyTools = { schemas(): readonly { name: string }[] }
-    const runtime = ctx.get('tools') as Pick<Context['tools'], 'getAll'> | LegacyTools | undefined
-    const entries = runtime && ('getAll' in runtime ? runtime.getAll() : runtime.schemas())
     const byServer = new Map<string, string[]>()
-    for (const tool of entries ?? []) {
+    for (const tool of listRegisteredTools(ctx.get('tools'))) {
       const match = tool.name.match(/^mcp__([A-Za-z0-9_-]+?)__(.+)$/)
       if (!match) continue
       const tools = byServer.get(match[1]) ?? []

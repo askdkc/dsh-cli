@@ -177,6 +177,23 @@ jobs:
       # Keep every main/types/bin/exports target inside the published tarball
       # and smoke-import the two runtime entry points.
       - run: pnpm test:compatibility
+      - name: Type-check with the schemas-only Harness tool registry
+        run: |
+          fixture=$(mktemp -d "$PWD/.legacy-tools.XXXXXX")
+          trap 'rm -rf "$fixture"' EXIT
+          cd "$fixture"
+          npm pack @deepseek-ai/dsh-tools@0.2.2-rc.5 --ignore-scripts --silent
+          tar -xzf deepseek-ai-dsh-tools-0.2.2-rc.5.tgz package/lib/types
+          cat > tsconfig.json <<'JSON'
+          {
+            "extends": "../tsconfig.json",
+            "compilerOptions": {
+              "noEmit": true,
+              "paths": { "@deepseek-ai/dsh-tools": ["./package/lib/types/index.d.ts"] }
+            }
+          }
+          JSON
+          ../node_modules/.bin/tsc -p tsconfig.json
       - run: pnpm verify:package
       - name: Verify npm-installed package with Bun runtime
         run: pnpm verify:bun-package
