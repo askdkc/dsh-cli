@@ -47,10 +47,12 @@ export function createReportActions(ctx: Context, deps: {
   }
 
   const mcpStatus = (): string[] => {
-    const runtime = ctx.get('tools') as { schemas(scope?: unknown): readonly { name: string; description: string }[] } | undefined
+    type LegacyTools = { schemas(): readonly { name: string }[] }
+    const runtime = ctx.get('tools') as Pick<Context['tools'], 'getAll'> | LegacyTools | undefined
+    const entries = runtime && ('getAll' in runtime ? runtime.getAll() : runtime.schemas())
     const byServer = new Map<string, string[]>()
-    for (const schema of runtime?.schemas() ?? []) {
-      const match = schema.name.match(/^mcp__([a-z0-9-]+)__(.+)$/)
+    for (const tool of entries ?? []) {
+      const match = tool.name.match(/^mcp__([A-Za-z0-9_-]+?)__(.+)$/)
       if (!match) continue
       const tools = byServer.get(match[1]) ?? []
       tools.push(match[2])

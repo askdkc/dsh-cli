@@ -52,6 +52,7 @@ try {
   const providerRoot = resolve(require.resolve('@askdkc/dsh-lsp-server/package.json'), '..')
   const patch = parse(await readFile(join(providerRoot, 'cordis.patch.yml'), 'utf8'))
   const bundle = patch.flatMap(item => item.insert ?? [])
+  await ctx.plugin(SessionProjectionRegistry)
   const host = [
     { id: 'fs', name: '@deepseek-ai/dsh-fs-local', config: { cwd: workspace } },
     { id: 'subprocess', name: '@deepseek-ai/dsh-subprocess-local' },
@@ -63,7 +64,7 @@ try {
   await ctx.loader.root.update(rows)
   await ctx.loader.await()
   assert.ok(ctx.get('codeIntelligence'), `the published bundle activates the public V1 service: ${JSON.stringify([...ctx.loader.entries()].map(entry => ({ id: entry.id, status: entry.fiber?.status, error: String(entry.fiber?.error ?? '') })))}`)
-  assert.deepEqual(ctx.get('tools').schemas().map(tool => tool.name).sort(), ['lsp', 'lsp_extra'])
+  assert.deepEqual(ctx.get('tools').getAll().map(tool => tool.name).sort(), ['lsp', 'lsp_extra'])
   const agent = { id: 'fixture-agent', ctx, session: { id: 'fixture-session', header: { cwd: workspace, agentPreset: 'standard' }, events: [], snapshotEvents() { return this.events } } }
   const owner = createChannelOwner()
   let generation = 1
@@ -169,7 +170,6 @@ try {
   assert.equal((await channel.port.capabilities()).status, 'ok')
   assert.equal(ctx.get('codeIntelligence'), activeProvider, 'removing the duplicate does not restart the healthy provider')
   await ctx.plugin(SessionStore)
-  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(AgentPresetRegistry, { default: 'fixture-lsp' })
   await ctx.get('agentPresets').register({ id: 'fixture-lsp', plugins: [{
@@ -185,7 +185,7 @@ try {
   assert.equal(mounted.broken, undefined, JSON.stringify(mounted))
   const scopedTools = serviceForAgent(ctx, scopedAgent, 'tools')
   assert.notEqual(scopedTools, ctx.get('tools'))
-  assert.deepEqual(scopedTools.schemas(scopedAgent).map(tool => tool.name).sort(), ['lsp', 'lsp_extra'])
+  assert.deepEqual(scopedTools.getAll(scopedAgent).map(tool => tool.name).sort(), ['lsp', 'lsp_extra'])
   const scopedStatus = (await scopedTools.execute({ calls: [{ type: 'tool-call', id: 'scoped-status', name: 'lsp_extra', arguments: JSON.stringify({ operation: 'status' }) }], agent: scopedAgent, signal: new AbortController().signal })).results[0].result
   assert.equal(scopedStatus.isError, false, JSON.stringify(scopedStatus))
   console.log('explicit user preset OK (isolated tools, scoped native invocation)')

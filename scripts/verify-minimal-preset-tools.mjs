@@ -56,11 +56,8 @@ try {
     const event = { seq: agent.session.events.length, type: 'agent-preset/selected', data: { agentPreset: preset } }
     agent.session.events.push(event)
     questionRuntime.emit('session/event', agent.session, event)
-    // dsh-tools 0.2.3-alpha.3 dropped schemas()/resolve()/executable(); a scope's
-    // offered tools come from visible(), and dispatch lookup stays get(). Both
-    // must reflect the same admission so a preset change cannot leak the tool.
-    const visible = questionRuntime.tools.visible(agent)
-    assert.equal(visible.has('ask_user_question'), preset !== 'minimal',
+    const offered = questionRuntime.tools.getAll(agent)
+    assert.equal(offered.some(tool => tool.name === 'ask_user_question'), preset !== 'minimal',
       'the admission controls the visible schema list, including preset changes')
     assert.equal(questionRuntime.tools.get('ask_user_question', agent) !== undefined, preset !== 'minimal',
       'the same admission controls executable lookup, including preset changes')

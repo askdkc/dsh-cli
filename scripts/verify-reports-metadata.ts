@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createChannelOwner } from '../src/dsh-adapter/channel/owner.js'
 import { createFileActions } from '../src/dsh-adapter/channel/file-actions.js'
+import { createReportActions } from '../src/dsh-adapter/channel/reports.js'
 import { createSessionMetadataActions } from '../src/dsh-adapter/channel/session-metadata.js'
+import { t } from '../src/i18n.js'
 
 const deferred = <T>() => {
   let resolve!: (value: T) => void
@@ -36,6 +38,12 @@ const binding = {
   get agent() { return agent },
   capture: () => ({ agent, generation }),
   isCurrent: (capture: { agent: unknown; generation: number }) => owner.current() && capture.agent === agent && capture.generation === generation,
+}
+const mcpTools = [{ name: 'bash' }, { name: 'mcp__API_docs__search' }, { name: 'mcp__API_docs__read' }]
+for (const runtime of [{ getAll: () => mcpTools }, { schemas: () => mcpTools }]) {
+  const host = { get: (name: string) => name === 'tools' ? runtime : undefined }
+  const reports = createReportActions(host as never, { capture: binding.capture } as never)
+  assert.deepEqual(reports.mcpStatus(), [t('mcp-server-tools', { server: 'API_docs', count: 2, tools: 'search, read' })])
 }
 const streamGate = deferred<void>()
 let streamSignal: AbortSignal | undefined
