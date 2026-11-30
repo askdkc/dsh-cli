@@ -56,7 +56,7 @@ try {
     { id: 'fs', name: '@deepseek-ai/dsh-fs-local', config: { cwd: workspace } },
     { id: 'subprocess', name: '@deepseek-ai/dsh-subprocess-local' },
     { id: 'tools', name: '@deepseek-ai/dsh-tools' },
-    { id: 'tool-executor-native', name: '@deepseek-ai/dsh-tool-executor-native' },
+    { id: 'tool-registry-native', name: '@deepseek-ai/dsh-tool-registry-native' },
     { id: 'system-prompt', name: '@deepseek-ai/dsh-system-prompt' },
   ]
   const rows = [...host, ...bundle.map(row => row.id === 'lsp-webstack-provider' ? { ...row, config: { ...row.config, servers: { phpantom: { enabled: false }, tailwind: { enabled: false } } } } : row)]
@@ -175,7 +175,7 @@ try {
   await ctx.get('agentPresets').register({ id: 'fixture-lsp', plugins: [{
     id: 'code-tools', name: '@deepseek-ai/cordis-plugin-group',
     isolate: { tools: true, systemPrompt: true },
-    config: [host.find(row => row.id === 'system-prompt'), host.find(row => row.id === 'tools'), host.find(row => row.id === 'tool-executor-native'), ...bundle.filter(row => row.id === 'tool-lsp' || row.id === 'tool-lsp-extra')],
+    config: [host.find(row => row.id === 'system-prompt'), host.find(row => row.id === 'tools'), host.find(row => row.id === 'tool-registry-native'), ...bundle.filter(row => row.id === 'tool-lsp' || row.id === 'tool-lsp-extra')],
   }] })
   const scopedAgent = { id: 'scoped-agent', ctx, session: { id: 'scoped-session', header: { cwd: workspace }, events: [], snapshotEvents() { return this.events } } }
   const scope = createScope(ctx, scopedAgent)

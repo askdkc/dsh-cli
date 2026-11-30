@@ -73,7 +73,7 @@ try {
     await ctx.plugin(Loader)
     const loader = ctx.get('loader')
     loader.import = name => { if (name === '@deepseek-ai/cordis-plugin-group') return import('@deepseek-ai/cordis-plugin-group'); imported.push(name); return { name, apply() {} } }
-    await loader.root.update(applyEntryPatches(entries, patches, message => { throw new Error(message) }))
+    await loader.root.update(applyEntryPatches(entries, patches, message => { throw new Error(message) }).data)
     assert.deepEqual(imported.sort(), ['kiokuko-dsh-other', 'other-plugin'])
   } finally { await ctx.fiber.dispose() }
 

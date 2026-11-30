@@ -16,12 +16,20 @@ const { Context } = await import('@deepseek-ai/cordis')
 const { default: ToolRuntime, defineTool } = await import('@deepseek-ai/dsh-tools')
 const { default: SystemPrompt } = await import('@deepseek-ai/dsh-system-prompt')
 const { createScope } = await import('@deepseek-ai/dsh-scope')
+// dsh-system-prompt 0.2.3-alpha.3 injects sessionProjections, and dsh-tools
+// injects systemPrompt; a fixture that omits the first never activates either.
+const { default: SessionProjections } = await import('@deepseek-ai/dsh-session-projection')
+// dsh-tools 0.2.3-alpha.3 resolves every lookup through a root registry that a
+// plugin must select; without one, ctx.tools.get() throws TOOL_REGISTRY_UNAVAILABLE.
+const NativeToolRegistry = await import('@deepseek-ai/dsh-tool-registry-native')
 const bash = { name: 'bash' }
 const editor = { name: 'str_replace_editor' }
 const questionRuntime = new Context()
 try {
+  await questionRuntime.plugin(SessionProjections)
   await questionRuntime.plugin(SystemPrompt)
   await questionRuntime.plugin(ToolRuntime)
+  await questionRuntime.plugin(NativeToolRegistry)
   questionRuntime.tools.register(defineTool({
     name: 'ask_user_question', description: 'question fixture', parameters: {},
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
@@ -29,31 +37,33 @@ try {
   }))
   let scope
   const agent = { id: 'question-admission', get ctx() { return scope.ctx },
-    session: { header: { agentPreset: 'minimal' }, events: [], snapshotEvents() { return this.events } },
+    // dsh-session-projection 0.2.3-alpha.3 drives each projection from a
+    // session-log offset, so this fixture exposes sequenced events and the
+    // ranged snapshotEvents(from, to) the real Session provides.
+    session: {
+      header: { agentPreset: 'minimal' },
+      events: [],
+      snapshotEvents(from = 0, to = this.events.length) {
+        return this.events.slice(from, to)
+      },
+    },
   }
   scope = createScope(questionRuntime, agent)
   questionRuntime.provide('agents', { list: () => [agent] })
   registerPresetQuestionToolAdmission(questionRuntime)
   questionRuntime.emit('agent/created', { agent })
   for (const preset of ['minimal', 'standard', 'ptc', 'cordis', 'liangshen', 'minimal']) {
-    const event = { type: 'agent-preset/selected', data: { agentPreset: preset } }
+    const event = { seq: agent.session.events.length, type: 'agent-preset/selected', data: { agentPreset: preset } }
     agent.session.events.push(event)
     questionRuntime.emit('session/event', agent.session, event)
-    if (typeof questionRuntime.tools.resolve === 'function') {
-      const admitted = await questionRuntime.tools.resolve({ agent,
-        modelSelection: { provider: 'fixture', model: 'fixture' }, signal: new AbortController().signal })
-      try {
-        const schemas = questionRuntime.tools.schemas(agent, admitted)
-        assert.equal(schemas.some(tool => tool.name === 'ask_user_question'), preset !== 'minimal')
-        assert.equal(questionRuntime.tools.executable('ask_user_question', agent, admitted) !== undefined, preset !== 'minimal',
-          'the same admission controls schemas and dispatch, including preset changes')
-      } finally { admitted.dispose() }
-    } else {
-      const schemas = questionRuntime.tools.schemas(agent)
-      assert.equal(schemas.some(tool => tool.name === 'ask_user_question'), preset !== 'minimal')
-      assert.equal(questionRuntime.tools.get('ask_user_question', agent) !== undefined, preset !== 'minimal',
-        'the legacy restriction controls schemas and executable lookup, including preset changes')
-    }
+    // dsh-tools 0.2.3-alpha.3 dropped schemas()/resolve()/executable(); a scope's
+    // offered tools come from visible(), and dispatch lookup stays get(). Both
+    // must reflect the same admission so a preset change cannot leak the tool.
+    const visible = questionRuntime.tools.visible(agent)
+    assert.equal(visible.has('ask_user_question'), preset !== 'minimal',
+      'the admission controls the visible schema list, including preset changes')
+    assert.equal(questionRuntime.tools.get('ask_user_question', agent) !== undefined, preset !== 'minimal',
+      'the same admission controls executable lookup, including preset changes')
   }
 } finally { await questionRuntime.fiber.dispose() }
 

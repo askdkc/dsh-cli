@@ -98,19 +98,19 @@ let foreignSceneActive: unknown
 const rootProbe = root.inject(
   ['tuiDialogs', 'tuiStatus', 'tuiShortcuts', 'tuiRenderers', 'tuiThemes', 'tuiScenes', 'tuiSettingsSections', 'tuiWorkspaces', 'tuiCommandTrees'],
   (pluginCtx) => {
-    const rootCtx = pluginCtx.root
+    const rootCtx = pluginCtx[Context.root]
     rootCtx.get('tuiStatus')?.set('root-leak', 'must not persist')
     rootCtx.get('tuiStatus')?.registerView({ key: 'root-view-leak', component: () => null })
     rootCtx.get('tuiShortcuts')?.register('alt+z', { description: 'root leak', handler: () => {} })
     rootCtx.get('tuiRenderers')?.register('root/leak', () => ({ lines: ['must not persist'] }))
     rootCtx.get('tuiThemes')?.register({ name: 'root:leak', base: 'dark' })
-    const canonicalRoot = rootCtx.root
+    const canonicalRoot = rootCtx[Context.root]
     const rootBoundStatus = rootCtx.get('tuiStatus')
-    rootCtx.root = new Context()
+    rootCtx[Context.root] = new Context() as typeof canonicalRoot
     try {
       rootBoundStatus?.set('root-mutate-leak', 'must not persist')
     } finally {
-      rootCtx.root = canonicalRoot
+      rootCtx[Context.root] = canonicalRoot
     }
     rootDialog = rootCtx.get('tuiDialogs')?.confirm(rootCtx, { title: 'must not queue' })
     try {

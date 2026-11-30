@@ -13,7 +13,7 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as Host from '../lib/types/dsh-adapter/plugin-host.js'
 import { createChannel } from '../lib/types/dsh-adapter/channel.js'
 import { settled } from './lib/term-test.mjs'
@@ -39,7 +39,7 @@ async function fixture(id) {
   const ctx = new Context()
   try {
     for (const plugin of [LlmRuntime, SessionStore, SessionProjectionRegistry, SystemPrompt, ToolRuntime, AgentRegistry]) await ctx.plugin(plugin)
-    await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(JsonlSessionPersistence, { root: join(process.env.HOME, 'sessions') })
     await ctx.plugin(AgentLoop, { agents: [] })
     await ctx.plugin(Host)

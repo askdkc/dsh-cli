@@ -85,7 +85,7 @@ for (const baseline of baselines) {
   )
 
   const officialRows = insertedRows([...basePatches, ...webPatches])
-  const composed = applyEntryPatches([], [...basePatches, ...webPatches, ...tuiPatches], () => {})
+  const composed = applyEntryPatches([], [...basePatches, ...webPatches, ...tuiPatches], () => {}).data
   const counts = new Map()
   for (const row of composed) {
     if (typeof row?.id !== 'string') continue

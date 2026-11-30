@@ -61,6 +61,11 @@ Live Session 使用 `snapshotEvents()`、exclusive `seq` 与 `inheritedEventCoun
 持久化通过 `open(id, 'read')` 读取，并始终关闭 handle；列表消费 `list({ signal })` 的 snapshot。
 
 Loader 行只调度 TUI runtime，Config 仍由原 Loader 行拥有。
+`applyPatches`/`applyEntryPatches` 返回 `{ data, index }`；消费方取 `.data` 传给 Loader，
+不把整个结果当作条目数组。
+`@deepseek-ai/dsh-error` 是多个 host 包（例如 `dsh-typert-protocol`）的必需 peer。
+本仓库 `autoInstallPeers: false`，所以它随其他 host 包一起留在 devDependencies 的 `alpha` 通道，
+既不进 `dependencies`/`optionalDependencies`，也不成为 TUI 自己的 peer。
 设置使用 Config 的 volatile 字段、owner 的 Loader ID 和更新事件，写入当前 profile。
 不注册旧 settings.yaml scope。当前 TUI 自定义事件仍在严格读取前注册；
 旧 DSH 格式转换由官方 format catalog 负责，TUI 不自带旧 packed-row decoder。

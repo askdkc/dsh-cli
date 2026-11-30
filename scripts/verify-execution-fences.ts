@@ -8,7 +8,7 @@ process.env.HOME = home
 process.env.USERPROFILE = home
 const { Context } = await import('@deepseek-ai/cordis')
 const { ToolRuntime } = await import('@deepseek-ai/dsh-tools')
-const NativeToolExecutor = await import('@deepseek-ai/dsh-tool-executor-native')
+const NativeToolRegistry = await import('@deepseek-ai/dsh-tool-registry-native')
 const { createScope } = await import('@deepseek-ai/dsh-scope')
 const host = await import('../src/dsh-adapter/plugin-host.js')
 const { ExecutionFenceRuntime } = await import('../src/dsh-adapter/execution-fences.js')
@@ -18,7 +18,7 @@ root.provide('systemPrompt', { tools: () => () => {} })
 root.provide('agents', { get: (id: string) => agents.get(id) })
 root.provide('sessions', { get: (id: string) => sessions.get(id), list: () => [...sessions.values()] })
 await root.plugin(ToolRuntime)
-await root.plugin(NativeToolExecutor)
+await root.plugin(NativeToolRegistry)
 const hostFiber = root.plugin(host)
 await hostFiber
 const session = { id: 'session', header: { id: 'session', cwd: home } }
@@ -188,7 +188,7 @@ try {
   let denied = false
   const foreign = root.plugin({ name: 'foreign', inject: ['executionFences'], apply(ctx: any) {
     assert.throws(() => ctx.executionFences.attach({ id: 'fixture', tools: ['fenced_eval'], check: () => undefined }), /owner/u)
-    assert.throws(() => ctx.root.executionFences.attach({ id: 'root-spoof', tools: [], check: () => undefined }), /activation/u)
+    assert.throws(() => ctx[Context.root].executionFences.attach({ id: 'root-spoof', tools: [], check: () => undefined }), /activation/u)
     assert.throws(() => oldLease.release(session.id), /activation|inactive|stale/u)
     denied = true
   } })
