@@ -47,7 +47,8 @@ interface UpstreamSessionModule {
   readonly SESSION_FORMAT_VERSION: number
   SessionId(value: string): unknown
   SessionLogOffset(value: number): number
-  readonly Session: {
+  checkSessionLog(id: unknown, header: Record<string, unknown> | undefined, seed: readonly unknown[] | undefined, cut: number | undefined, mode: 'snapshot'): unknown
+  readonly Session?: {
     create(
       id: unknown,
       seed?: readonly unknown[],
@@ -209,8 +210,20 @@ async function verifyRealUpstreamSession(): Promise<void> {
   const sessionEntry = pathToFileURL(resolve(sourceRoot, 'packages/core/session/src/index.ts')).href
   const upstream = await import(sessionEntry) as unknown as UpstreamSessionModule
 
+  // Use constructors from the very same checkout as the contract under test.
+  const coreSource = (name: string) => pathToFileURL(resolve(sourceRoot, 'packages/core', name, 'src/index.ts')).href
+  const createSession = upstream.Session?.create ?? (async (
+    id: unknown, seed?: readonly unknown[], header?: Record<string, unknown>, cut?: number,
+  ): Promise<UpstreamSessionView> => {
+    const [{ Session }, { ArraySessionData }] = await Promise.all([
+      import(coreSource('session-store')), import(coreSource('session-data')),
+    ])
+    const log = upstream.checkSessionLog(id, header, seed, cut, 'snapshot')
+    return Session.fromData(new ArraySessionData(log), { mode: 'create' })
+  })
+
   const parentId = upstream.SessionId('dsh-cli-real-upstream-parent')
-  const source = upstream.Session.create(parentId)
+  const source = await createSession(parentId)
   source.append('turn/start', { turn: 1 })
   source.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
 
@@ -250,7 +263,7 @@ async function verifyRealUpstreamSession(): Promise<void> {
     parentSession: request.meta['parentSession'],
     isSeeded: request.meta['isSeeded'],
   }
-  const child = upstream.Session.create(
+  const child = await createSession(
     request.sessionId,
     request.seed,
     header,
