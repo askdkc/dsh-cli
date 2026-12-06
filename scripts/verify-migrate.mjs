@@ -90,7 +90,7 @@ const fakeAdapter = { id: 'fixture', label: 'Fixture', roots: () => [], discover
 {
   const [first] = fixtureSessions()
   const id = SessionId(migrationUuid(`fixture:${first.sourceId}`))
-  const { header, events } = sessionize(id, 'fixture', first)
+  const { header, events } = await sessionize(id, 'fixture', first)
   const types = events.map(event => event.type)
   check('1a. header 携带 cwd 与当前格式版本', header.cwd === first.cwd && header.version === SESSION_FORMAT_VERSION, `v${header.version}`)
   check('1b. turn 配对：2 轮 = 2×start + 2×end',
@@ -188,7 +188,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   // 「下一个 user 关闭上一轮 + 收尾关闭最后一轮」，三个 assistant 各占一步
   {
     const id = SessionId(migrationUuid(`fixture:${sessions[1].sourceId}`))
-    const { events } = sessionize(id, 'fixture', sessions[1])
+    const { events } = await sessionize(id, 'fixture', sessions[1])
     const types = events.map(e => e.type).join(' ')
     const expected = 'turn/start user/message step/start assistant/message step/end step/start assistant/message step/end step/start assistant/message step/end turn/end turn/start user/message turn/end'
     check('4c1. 一 user 三 assistant + 尾 user 的事件全序', types === expected, types)
@@ -196,7 +196,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   // 夹具 3：孤立 assistant 开头（无 user 的首轮，一个 step 无 user/message）
   {
     const id = SessionId(migrationUuid(`fixture:${sessions[2].sourceId}`))
-    const { events } = sessionize(id, 'fixture', sessions[2])
+    const { events } = await sessionize(id, 'fixture', sessions[2])
     const types = events.map(e => e.type).join(' ')
     check('4c2. 孤立 assistant 开头的事件全序',
       types === 'turn/start step/start assistant/message step/end turn/end', types)

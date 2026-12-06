@@ -117,7 +117,7 @@ export async function importSessions(
         continue
       }
       try {
-        const { header, events } = sessionize(id, adapter.id, session)
+        const { header, events } = await sessionize(id, adapter.id, session)
         const handle = await persistence.create(header)
         try {
           await handle.append(events)
