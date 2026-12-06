@@ -26,7 +26,16 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { Session, SessionId, SessionLogOffset, SESSION_FORMAT_VERSION } = await import('@deepseek-ai/dsh-session')
+const contract = await import('@deepseek-ai/dsh-session')
+const { SessionId, SessionLogOffset, SESSION_FORMAT_VERSION } = contract
+async function replaySession(id, events, header, inherited, state) {
+  if (contract.Session) return state === undefined ? contract.Session.create(id, events, header)
+    : contract.Session.fromRestore(id, events, header, inherited, state)
+  const { Session } = await import('@deepseek-ai/dsh-session-store')
+  const { ArraySessionData } = await import('@deepseek-ai/dsh-session-data')
+  const log = contract.checkSessionLog(id, header, events, inherited, state ?? 'snapshot')
+  return Session.fromData(new ArraySessionData(log), { mode: state === undefined ? 'create' : 'restore' })
+}
 const { importSessions, migrationSessionId } = await import('../src/dsh-adapter/migrate/index.js')
 const { sessionize } = await import('../src/dsh-adapter/migrate/sessionize.js')
 const { migrationUuid } = await import('../src/dsh-adapter/migrate/uuid.js')
@@ -90,7 +99,7 @@ const fakeAdapter = { id: 'fixture', label: 'Fixture', roots: () => [], discover
 {
   const [first] = fixtureSessions()
   const id = SessionId(migrationUuid(`fixture:${first.sourceId}`))
-  const { header, events } = sessionize(id, 'fixture', first)
+  const { header, events } = await sessionize(id, 'fixture', first)
   const types = events.map(event => event.type)
   check('1a. header 携带 cwd 与当前格式版本', header.cwd === first.cwd && header.version === SESSION_FORMAT_VERSION, `v${header.version}`)
   check('1b. turn 配对：2 轮 = 2×start + 2×end',
@@ -117,7 +126,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   const JsonlSessionPersistence = await import('@deepseek-ai/dsh-session-persistence-jsonl')
   const { Context } = await import('@deepseek-ai/cordis')
   const ctx = new Context()
-  const readFiber = ctx.plugin(JsonlSessionPersistence, { root })
+  const readFiber = ctx.plugin(JsonlSessionPersistence.default ?? JsonlSessionPersistence, { root })
   for (let i = 0; i < 100 && ctx.get('sessionPersistence') === undefined; i++) {
     await new Promise(resolve => setTimeout(resolve, 50))
   }
@@ -130,7 +139,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   const id = migrationSessionId(fakeAdapter, first)
   const handle = await persistence.open(id, 'read')
   const { events, eventState } = await handle.read()
-  const restored = Session.fromRestore(id, events, handle.header, SessionLogOffset(0), eventState)
+  const restored = await replaySession(id, events, handle.header, SessionLogOffset(0), eventState)
   const messages = restored.deriveMessages()
   const flat = messages.map(message =>
     `[${message.role}] ${message.content.map(block => block.text ?? '').join(' / ')}`).join(' | ')
@@ -142,7 +151,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
 
   // ── 3. 续聊：restore 作 seed 追加新一轮，写回再读 ──────────────────
   const turnCount = events.filter(event => event.type === 'turn/end').length
-  const continued = Session.create(id, events, handle.header)
+  const continued = await replaySession(id, events, handle.header)
   const { createUserMessage } = await import('@deepseek-ai/dsh-llm')
   continued.append('turn/start', { turn: turnCount + 1 })
   continued.append('user/message', createUserMessage({
@@ -157,7 +166,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   await write.close()
   const reHandle = await persistence.open(id, 'read')
   const reRead = await reHandle.read()
-  const reRestored = Session.fromRestore(id, reRead.events, reHandle.header, SessionLogOffset(0), reRead.eventState)
+  const reRestored = await replaySession(id, reRead.events, reHandle.header, SessionLogOffset(0), reRead.eventState)
   const reFlat = reRestored.deriveMessages().map(m => m.content.map(b => b.text ?? '').join('')).join('|')
   check('3a. 续聊后新旧消息同在', reFlat.includes('你好，世界——第一轮 🎏') && reFlat.includes('续聊：迁移之后继续提问'))
   await reHandle.close()
@@ -171,7 +180,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   const JsonlSessionPersistence = await import('@deepseek-ai/dsh-session-persistence-jsonl')
   const { Context } = await import('@deepseek-ai/cordis')
   const ctx = new Context()
-  const fiber = ctx.plugin(JsonlSessionPersistence, { root })
+  const fiber = ctx.plugin(JsonlSessionPersistence.default ?? JsonlSessionPersistence, { root })
   for (let i = 0; i < 100 && ctx.get('sessionPersistence') === undefined; i++) {
     await new Promise(resolve => setTimeout(resolve, 50))
   }
@@ -188,7 +197,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   // 「下一个 user 关闭上一轮 + 收尾关闭最后一轮」，三个 assistant 各占一步
   {
     const id = SessionId(migrationUuid(`fixture:${sessions[1].sourceId}`))
-    const { events } = sessionize(id, 'fixture', sessions[1])
+    const { events } = await sessionize(id, 'fixture', sessions[1])
     const types = events.map(e => e.type).join(' ')
     const expected = 'turn/start user/message step/start assistant/message step/end step/start assistant/message step/end step/start assistant/message step/end turn/end turn/start user/message turn/end'
     check('4c1. 一 user 三 assistant + 尾 user 的事件全序', types === expected, types)
@@ -196,7 +205,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   // 夹具 3：孤立 assistant 开头（无 user 的首轮，一个 step 无 user/message）
   {
     const id = SessionId(migrationUuid(`fixture:${sessions[2].sourceId}`))
-    const { events } = sessionize(id, 'fixture', sessions[2])
+    const { events } = await sessionize(id, 'fixture', sessions[2])
     const types = events.map(e => e.type).join(' ')
     check('4c2. 孤立 assistant 开头的事件全序',
       types === 'turn/start step/start assistant/message step/end turn/end', types)
@@ -205,12 +214,11 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   {
     const JsonlSessionPersistence = await import('@deepseek-ai/dsh-session-persistence-jsonl')
     const { Context } = await import('@deepseek-ai/cordis')
-    const { SessionLogOffset: SLO, Session } = await import('@deepseek-ai/dsh-session')
     const root2 = mkdtempSync(join(tmpdir(), 'verify-migrate-shapes-'))
     const only = [{ ...sessions[1] }]
     await importSessions(fakeAdapter, root2, only)
     const ctx2 = new Context()
-    const fiber2 = ctx2.plugin(JsonlSessionPersistence, { root: root2 })
+    const fiber2 = ctx2.plugin(JsonlSessionPersistence.default ?? JsonlSessionPersistence, { root: root2 })
     for (let i = 0; i < 100 && ctx2.get('sessionPersistence') === undefined; i++) {
       await new Promise(resolve => setTimeout(resolve, 50))
     }
@@ -219,7 +227,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
     const h = await ctx2.get('sessionPersistence').open(id, 'read')
     const r = await h.read()
     await h.close()
-    const restored = Session.fromRestore(id, r.events, h.header, SLO(0), r.eventState)
+    const restored = await replaySession(id, r.events, h.header, SessionLogOffset(0), r.eventState)
     const msgs = restored.deriveMessages()
     check('4c3. 夹具 2 restore 得 5 条消息且末位 user',
       msgs.length === 5 && msgs[4].role === 'user', msgs.map(m => m.role).join(','))

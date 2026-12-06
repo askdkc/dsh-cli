@@ -2,7 +2,7 @@
  * Cross-agent conversation migration: MigrationSession → official DSH events.
  *
  * The sessionize step owns NO storage decisions. It drives the official
- * `Session` logical-event API (`Session.create` + `append`), so envelope
+ * `Session` logical-event API (construction + `append`), so envelope
  * fields (seq/time/id), surface contract and format version come from the
  * upstream implementation — the part the first iteration of this feature got
  * wrong by hand-crafting physical log rows. Physical encoding, project
@@ -25,17 +25,34 @@ import { createAssistantMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ReasoningBlock, TextBlock } from '@deepseek-ai/dsh-llm'
 import {
   SESSION_FORMAT_VERSION,
-  Session,
+  type Session,
   SessionId,
   type SessionEvent,
   type SessionHeader,
 } from '@deepseek-ai/dsh-session'
+import * as sessionContract from '@deepseek-ai/dsh-session'
 import type { MigrationSession, MigrationTurn } from './types.js'
 
 /** One migration turn's model-visible outcome, ready for persistence. */
 export interface SessionizedLog {
   readonly header: SessionHeader
   readonly events: readonly SessionEvent[]
+}
+
+/** Create a detached native log using the session implementation supplied by the host. */
+async function migrationModel(header: SessionHeader): Promise<Session> {
+  if ('Session' in sessionContract) {
+    const legacy = sessionContract.Session as { create(id: SessionId, seed: undefined, header: SessionHeader): Session }
+    return legacy.create(header.id, undefined, header)
+  }
+  const contract = sessionContract as { checkSessionLog(id: SessionId, header: SessionHeader,
+    seed: undefined, inherited: undefined, mode: 'snapshot'): unknown }
+  const [{ Session: store }, { ArraySessionData }] = await Promise.all([
+    import('@deepseek-ai/dsh-session-store' as string),
+    import('@deepseek-ai/dsh-session-data' as string),
+  ])
+  const log = contract.checkSessionLog(header.id, header, undefined, undefined, 'snapshot')
+  return store.fromData(new ArraySessionData(log), { mode: 'create' })
 }
 
 /** Blocks for one migrated message: reasoning first (when the source kept
@@ -61,7 +78,7 @@ function assistantBlocks(turn: MigrationTurn): (TextBlock | ReasoningBlock)[] {
  * @returns the official header plus the full event log, exactly as the
  *   persistence backend expects them.
  */
-export function sessionize(id: SessionId, agentId: string, session: MigrationSession): SessionizedLog {
+export async function sessionize(id: SessionId, agentId: string, session: MigrationSession): Promise<SessionizedLog> {
   const header: SessionHeader = {
     version: SESSION_FORMAT_VERSION,
     id,
@@ -69,7 +86,7 @@ export function sessionize(id: SessionId, agentId: string, session: MigrationSes
     cwd: session.cwd,
     isSeeded: false,
   }
-  const model = Session.create(id, undefined, header)
+  const model = await migrationModel(header)
   // Collect each append()'s RETURN (a fully enveloped event) instead of the
   // deprecated snapshotEvents() bulk read — upstream forbids NEW callers of
   // the latter, and append already returns seq/time-stamped events.
