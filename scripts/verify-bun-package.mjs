@@ -88,8 +88,13 @@ try {
   const bunCommand = await resolveBunCommand()
   // A real DSH host provides the optional framework peers. Model that host
   // with the exact dependency graph resolved in this repository's lockfile.
-  const hostPeers = (await Promise.all(Object.keys(projectManifest.peerDependenciesMeta ?? {})
-    .filter(name => name.startsWith('@deepseek-ai/'))
+  // Include app-boot's Cordis plugin peers: npm's prerelease ranges can
+  // otherwise select plugins requiring a newer Cordis than the locked host.
+  const hostNames = new Set([
+    ...Object.keys(projectManifest.peerDependenciesMeta ?? {}).filter(name => name.startsWith('@deepseek-ai/')),
+    ...Object.keys(projectManifest.devDependencies).filter(name => name.startsWith('@deepseek-ai/cordis-plugin-')),
+  ])
+  const hostPeers = (await Promise.all([...hostNames]
     .map(async name => {
       try {
         const { version } = JSON.parse(await readFile(
