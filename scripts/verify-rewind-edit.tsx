@@ -7,6 +7,7 @@
  * No model calls or user-profile writes.
  * Run: node --import tsx/esm scripts/verify-rewind-edit.tsx
  */
+import { createTestSession, restoreTestSession } from './lib/test-session.mjs'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,7 +16,7 @@ import { PassThrough, Writable } from 'node:stream'
 import React from 'react'
 import xterm from '@xterm/headless'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { type Session, SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage, createAssistantMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
 import type { CreateAgentOptions } from '@deepseek-ai/dsh-agent'
 import { settled, sleep, viewportLines } from './lib/term-test.mjs'
@@ -109,8 +110,8 @@ async function verify(fullscreen: boolean, columns: number, entry: 'slash' | 'es
     }
     return agent
   }
-  const source = Session.create(SessionId('source'), [], {
-    ...Session.create(SessionId('source')).header, createdAt: 1, cwd: home,
+  const source = createTestSession(SessionId('source'), [], {
+    ...createTestSession(SessionId('source')).header, createdAt: 1, cwd: home,
   })
   source.append('turn/start', { turn: 1 })
   appendReply(source, 1, createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: '你好' }] }))
@@ -122,8 +123,8 @@ async function verify(fullscreen: boolean, columns: number, entry: 'slash' | 'es
   const forks: Session[] = []
   ctx.provide('agents', {
     async create(options: CreateAgentOptions) {
-      const session = Session.create(options.sessionId, options.seed, {
-        ...Session.create(options.sessionId).header, createdAt: 1, ...options.meta,
+      const session = createTestSession(options.sessionId, options.seed, {
+        ...createTestSession(options.sessionId).header, createdAt: 1, ...options.meta,
       }, options.inheritedEventCount)
       const agent = makeAgent(session)
       const setup = await options.setup?.(ctx, agent as never)
@@ -197,7 +198,7 @@ async function verify(fullscreen: boolean, columns: number, entry: 'slash' | 'es
       const child = forks[round]!
       const canceled = child.ownEvents().flatMap(event => event.type === 'agent/inbox/spliced' && event.data.outcome === 'canceled' ? [event.data.target] : [])
       assert.deepEqual(canceled, round === 0 ? ['next-step', 'next-turn'] : ['next-turn'], 'restored queues canceled in the child')
-      const restored = Session.fromRestore(child.id, [...child.snapshotEvents()], { ...child.header }, child.inheritedEventCount, 'shared-frozen')
+      const restored = restoreTestSession(child.id, [...child.snapshotEvents()], { ...child.header }, child.inheritedEventCount, 'shared-frozen')
       const resumed = makeAgent(restored)
       assert.equal(resumed.inbox.nextTurn.length + resumed.inbox.nextStep.length, 0, 'cancellation survives rehydration')
       stdin.write('hihi')

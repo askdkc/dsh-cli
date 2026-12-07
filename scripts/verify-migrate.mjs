@@ -21,12 +21,13 @@
  *
  * 运行：node --import tsx/esm scripts/verify-migrate.mjs
  */
+import { createTestSession, restoreTestSession } from './lib/test-session.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { Session, SessionId, SessionLogOffset, SESSION_FORMAT_VERSION } = await import('@deepseek-ai/dsh-session')
+const { SessionId, SessionLogOffset, SESSION_FORMAT_VERSION } = await import('@deepseek-ai/dsh-session')
 const { importSessions, migrationSessionId } = await import('../src/dsh-adapter/migrate/index.js')
 const { sessionize } = await import('../src/dsh-adapter/migrate/sessionize.js')
 const { migrationUuid } = await import('../src/dsh-adapter/migrate/uuid.js')
@@ -130,7 +131,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   const id = migrationSessionId(fakeAdapter, first)
   const handle = await persistence.open(id, 'read')
   const { events, eventState } = await handle.read()
-  const restored = Session.fromRestore(id, events, handle.header, SessionLogOffset(0), eventState)
+  const restored = restoreTestSession(id, events, handle.header, SessionLogOffset(0), eventState)
   const messages = restored.deriveMessages()
   const flat = messages.map(message =>
     `[${message.role}] ${message.content.map(block => block.text ?? '').join(' / ')}`).join(' | ')
@@ -142,7 +143,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
 
   // ── 3. 续聊：restore 作 seed 追加新一轮，写回再读 ──────────────────
   const turnCount = events.filter(event => event.type === 'turn/end').length
-  const continued = Session.create(id, events, handle.header)
+  const continued = createTestSession(id, events, handle.header)
   const { createUserMessage } = await import('@deepseek-ai/dsh-llm')
   continued.append('turn/start', { turn: turnCount + 1 })
   continued.append('user/message', createUserMessage({
@@ -157,7 +158,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   await write.close()
   const reHandle = await persistence.open(id, 'read')
   const reRead = await reHandle.read()
-  const reRestored = Session.fromRestore(id, reRead.events, reHandle.header, SessionLogOffset(0), reRead.eventState)
+  const reRestored = restoreTestSession(id, reRead.events, reHandle.header, SessionLogOffset(0), reRead.eventState)
   const reFlat = reRestored.deriveMessages().map(m => m.content.map(b => b.text ?? '').join('')).join('|')
   check('3a. 续聊后新旧消息同在', reFlat.includes('你好，世界——第一轮 🎏') && reFlat.includes('续聊：迁移之后继续提问'))
   await reHandle.close()
@@ -205,7 +206,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
   {
     const JsonlSessionPersistence = await import('@deepseek-ai/dsh-session-persistence-jsonl')
     const { Context } = await import('@deepseek-ai/cordis')
-    const { SessionLogOffset: SLO, Session } = await import('@deepseek-ai/dsh-session')
+    const { SessionLogOffset: SLO } = await import('@deepseek-ai/dsh-session')
     const root2 = mkdtempSync(join(tmpdir(), 'verify-migrate-shapes-'))
     const only = [{ ...sessions[1] }]
     await importSessions(fakeAdapter, root2, only)
@@ -219,7 +220,7 @@ const root = mkdtempSync(join(tmpdir(), 'verify-migrate-'))
     const h = await ctx2.get('sessionPersistence').open(id, 'read')
     const r = await h.read()
     await h.close()
-    const restored = Session.fromRestore(id, r.events, h.header, SLO(0), r.eventState)
+    const restored = restoreTestSession(id, r.events, h.header, SLO(0), r.eventState)
     const msgs = restored.deriveMessages()
     check('4c3. 夹具 2 restore 得 5 条消息且末位 user',
       msgs.length === 5 && msgs[4].role === 'user', msgs.map(m => m.role).join(','))

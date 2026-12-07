@@ -9,6 +9,8 @@ import {
   resolvePersistedPreset,
   runningPresetOf,
 } from '../lib/types/dsh-adapter/presets.js'
+import { createTestSession } from './lib/test-session.mjs'
+import { buildSessionHeader } from '@deepseek-ai/dsh-session'
 import { settled } from './lib/term-test.mjs'
 import { setLang } from '../lib/types/i18n.js'
 
@@ -37,24 +39,14 @@ try {
   }))
   let scope
   const agent = { id: 'question-admission', get ctx() { return scope.ctx },
-    // dsh-session-projection 0.2.3-alpha.3 drives each projection from a
-    // session-log offset, so this fixture exposes sequenced events and the
-    // ranged snapshotEvents(from, to) the real Session provides.
-    session: {
-      header: { agentPreset: 'minimal' },
-      events: [],
-      snapshotEvents(from = 0, to = this.events.length) {
-        return this.events.slice(from, to)
-      },
-    },
+    session: createTestSession('question-admission', [], buildSessionHeader('question-admission', { agentPreset: 'minimal' })),
   }
   scope = createScope(questionRuntime, agent)
   questionRuntime.provide('agents', { list: () => [agent] })
   registerPresetQuestionToolAdmission(questionRuntime)
   questionRuntime.emit('agent/created', { agent })
   for (const preset of ['minimal', 'standard', 'ptc', 'cordis', 'liangshen', 'minimal']) {
-    const event = { seq: agent.session.events.length, type: 'agent-preset/selected', data: { agentPreset: preset } }
-    agent.session.events.push(event)
+    const event = agent.session.append('agent-preset/selected', { agentPreset: preset })
     questionRuntime.emit('session/event', agent.session, event)
     const offered = questionRuntime.tools.getAll(agent)
     assert.equal(offered.some(tool => tool.name === 'ask_user_question'), preset !== 'minimal',

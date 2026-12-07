@@ -3,6 +3,7 @@
  * Run: node --import tsx/esm scripts/verify-session-emptiness.ts
  * Logs and preferences are isolated under a disposable temporary directory.
  */
+import { createTestSession } from './lib/test-session.mjs'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -10,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import { settled } from './lib/term-test.mjs'
@@ -162,7 +163,7 @@ try {
       const id = SessionId(`persisted-${compression}`)
       try {
         assert.ok(await settled(() => ctx.get('sessionPersistence') !== undefined))
-        const session = Session.create(id, [], { ...Session.create(id).header, createdAt: 1, cwd })
+        const session = createTestSession(id, [], { ...createTestSession(id).header, createdAt: 1, cwd })
         session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'durable input' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
         const writer = await ctx.sessionPersistence.create(session.header)
         try { await writer.append(session.snapshotEvents()); await writer.flush() }

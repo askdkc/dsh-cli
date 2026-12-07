@@ -33,6 +33,7 @@
  * @module dsh-cli/scripts/verify-activity-store
  */
 
+import { createTestSession } from './lib/test-session.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
@@ -379,10 +380,9 @@ function fakeRegistry(): ProjectionRegistryLike & {
 
 // ── 10. the REAL registry + REAL projection re-render on read ───────────────
 {
-  const [{ Context }, SessionProjectionRegistry, { Session }, { createActivityProjection }] = await Promise.all([
+  const [{ Context }, SessionProjectionRegistry, { createActivityProjection }] = await Promise.all([
     import('@deepseek-ai/cordis'),
     import('@deepseek-ai/dsh-session-projection'),
-    import('@deepseek-ai/dsh-session'),
     import('dsh-working-activity/src/projection.ts'),
   ])
   const ctx = new Context()
@@ -399,7 +399,7 @@ function fakeRegistry(): ProjectionRegistryLike & {
   const sleep = (ms: number) => new Promise(resolve => { setTimeout(resolve, ms) })
   // A turn that started ~2s ago: the host renders elapsed time from the stamps
   // when the value is READ, which is why the tick exists.
-  const session = Session.create('22222222-0000-4000-8000-000000000002', [
+  const session = createTestSession('22222222-0000-4000-8000-000000000002', [
     { type: 'turn/start', seq: 0, time: Date.now() - 2_000, data: { turn: 0 } },
   ])
   const store = new ActivityStore()

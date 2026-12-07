@@ -2,12 +2,13 @@
  * Run: node --import tsx/esm scripts/verify-session-runtime.ts
  * All files and preferences are isolated under a disposable temporary root.
  */
+import { createTestSession } from './lib/test-session.mjs'
 import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId, SessionLogOffset, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { type Session, SessionId, SessionLogOffset, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { createAssistantMessage, createSystemMessage, createUserMessage, type Message } from '@deepseek-ai/dsh-llm'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import CommandRuntime from '@deepseek-ai/dsh-commands'
@@ -37,8 +38,8 @@ const { SubagentActivityStore } = await import('../src/dsh-adapter/subagents.js'
 
 function session(id: string, parent?: Session) {
   const seed = parent?.snapshotEvents() ?? []
-  return Session.create(SessionId(id), seed, {
-    ...Session.create(SessionId(id)).header, createdAt: 1, cwd, agentPreset: 'liangshen', isSeeded: parent !== undefined,
+  return createTestSession(SessionId(id), seed, {
+    ...createTestSession(SessionId(id)).header, createdAt: 1, cwd, agentPreset: 'liangshen', isSeeded: parent !== undefined,
     ...(parent === undefined ? {} : { parentSession: parent.id, isSeeded: true }),
   }, SessionLogOffset(seed.length))
 }

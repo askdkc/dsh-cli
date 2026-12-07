@@ -1,6 +1,7 @@
+import { createTestSession } from './lib/test-session.mjs'
 import assert from 'node:assert/strict'
 import { apply } from '../presets/liangshen/instruction-hint.mjs'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 
 function createHarness() {
   const listeners = {}
@@ -103,8 +104,8 @@ assert.deepEqual(resumed.warnings, [])
 assert.deepEqual(unrelated.warnings, [])
 assert.deepEqual(reentry.warnings, [])
 
-const modernSession = Session.create(SessionId('hint-current'), [], {
-  ...Session.create(SessionId('hint-current')).header, cwd: '/workspace/project',
+const modernSession = createTestSession(SessionId('hint-current'), [], {
+  ...createTestSession(SessionId('hint-current')).header, cwd: '/workspace/project',
 })
 modernSession.append('tool/call', { turn: 1, step: 1, callId: 'call', name: 'bash', arguments: '{}' })
 const modern = createHarness()

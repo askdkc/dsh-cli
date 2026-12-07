@@ -2,13 +2,14 @@
  * Run: node --import tsx/esm scripts/verify-migrate-sessions.ts
  * Uses disposable databases only; no credentials or live sessions.
  */
+import { createTestSession, restoreTestSession } from './lib/test-session.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { Context } from '@deepseek-ai/cordis'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SqliteSessionPersistence, { Context as LegacyContext, SessionStore, Session as LegacySession } from '../vendor/sqlite-island/index.js'
 import { settled } from './lib/term-test.mjs'
@@ -74,7 +75,7 @@ try {
     for (const id of ['source', 'fork', 'worker']) {
       const handle = await dst.sessionPersistence.open(SessionId(id), 'read')
       try {
-        assert.equal(handle.header.version, Session.create(SessionId('version-probe')).header.version)
+        assert.equal(handle.header.version, createTestSession(SessionId('version-probe')).header.version)
         assert.equal(handle.header.agentPreset, 'liangshen')
         const { events, eventState } = await handle.read()
         if (id === 'source') {
@@ -82,7 +83,7 @@ try {
             version: 1, childId: 'worker', childCreatedAt: 2, mode: 'unknown',
           }], 'V4 catalog preserves direct subagent membership without treating forks as subagents')
         }
-        const restored = Session.fromRestore(handle.id, events, handle.header, handle.inheritedEventCount, eventState)
+        const restored = restoreTestSession(handle.id, events, handle.header, handle.inheritedEventCount, eventState)
         assert.deepEqual(restored.deriveMessages().map(message => message.content[0]?.type === 'text' ? message.content[0].text : ''), [
           'migrate this question', 'retained answer',
         ])
