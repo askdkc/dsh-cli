@@ -16,7 +16,7 @@ const ctx = new Context()
 let channel: ReturnType<typeof createChannel> | undefined
 try {
   for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, AgentRegistry]) await ctx.plugin(plugin)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   const parent = await ctx.agents.create({ sessionId: 'route-parent' as never,
     agentOptions: { provider: 'parent-provider', model: 'parent-model' } })
   channel = createChannel(ctx, parent.agent, {

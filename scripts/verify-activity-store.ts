@@ -380,12 +380,14 @@ function fakeRegistry(): ProjectionRegistryLike & {
 
 // ── 10. the REAL registry + REAL projection re-render on read ───────────────
 {
-  const [{ Context }, SessionProjectionRegistry, { createActivityProjection }] = await Promise.all([
+  const [{ Context }, PersistedSessionData, SessionProjectionRegistry, { createActivityProjection }] = await Promise.all([
     import('@deepseek-ai/cordis'),
+    import('@deepseek-ai/dsh-session-data-persisted'),
     import('@deepseek-ai/dsh-session-projection'),
     import('dsh-working-activity/src/projection.ts'),
   ])
   const ctx = new Context()
+  await ctx.plugin(PersistedSessionData.default)
   await ctx.plugin(SessionProjectionRegistry.default)
   const registry = ctx.get('sessionProjections') as ProjectionRegistryLike & {
     register(definition: unknown): () => void
@@ -401,7 +403,7 @@ function fakeRegistry(): ProjectionRegistryLike & {
   // when the value is READ, which is why the tick exists.
   const session = createTestSession('22222222-0000-4000-8000-000000000002', [
     { type: 'turn/start', seq: 0, time: Date.now() - 2_000, data: { turn: 0 } },
-  ])
+  ], undefined, undefined, ctx.sessionData)
   const store = new ActivityStore()
   store.attachRegistry(registry)
   store.seed(session)

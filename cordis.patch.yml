@@ -28,13 +28,6 @@
     thinking: enabled
     reasoningEffort: max
 
-# The TUI creates (or resumes) its agent at runtime through the agent
-# factory; no declarative agents are started at boot, and the configured
-# agent list stays the base's empty default.
-- id: agent-loop
-  config:
-    agents: []
-
 # Preserve the TUI's opt-in privacy stance across the 0.1.2 base default
 # change to FEEDBACK_ONLY. An explicit DSH_TELEMETRY_MODE still wins. This
 # restates the whole 0.1.2 config because include patches replace config

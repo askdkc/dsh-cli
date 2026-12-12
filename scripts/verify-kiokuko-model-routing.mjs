@@ -46,7 +46,7 @@ let channel
 try {
   for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, AgentRegistry]) await ctx.plugin(plugin)
   await ctx.plugin(NativeToolRegistry)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   ctx.llm.registerAdapter(['scripted'], new Adapter())
   ctx.tools.register(defineTool({
     name: 'echo', description: 'change Kiokuko route before continuation', parameters: {},

@@ -20,6 +20,7 @@ const { default: SystemPrompt } = await import('@deepseek-ai/dsh-system-prompt')
 const { createScope } = await import('@deepseek-ai/dsh-scope')
 // dsh-system-prompt 0.2.3-alpha.3 injects sessionProjections, and dsh-tools
 // injects systemPrompt; a fixture that omits the first never activates either.
+const { default: PersistedSessionData } = await import('@deepseek-ai/dsh-session-data-persisted')
 const { default: SessionProjections } = await import('@deepseek-ai/dsh-session-projection')
 // dsh-tools 0.2.3-alpha.3 resolves every lookup through a root registry that a
 // plugin must select; without one, ctx.tools.get() throws TOOL_REGISTRY_UNAVAILABLE.
@@ -28,6 +29,7 @@ const bash = { name: 'bash' }
 const editor = { name: 'str_replace_editor' }
 const questionRuntime = new Context()
 try {
+  await questionRuntime.plugin(PersistedSessionData)
   await questionRuntime.plugin(SessionProjections)
   await questionRuntime.plugin(SystemPrompt)
   await questionRuntime.plugin(ToolRuntime)
@@ -39,7 +41,7 @@ try {
   }))
   let scope
   const agent = { id: 'question-admission', get ctx() { return scope.ctx },
-    session: createTestSession('question-admission', [], buildSessionHeader('question-admission', { agentPreset: 'minimal' })),
+    session: createTestSession('question-admission', [], buildSessionHeader('question-admission', { agentPreset: 'minimal' }), undefined, questionRuntime.sessionData),
   }
   scope = createScope(questionRuntime, agent)
   questionRuntime.provide('agents', { list: () => [agent] })

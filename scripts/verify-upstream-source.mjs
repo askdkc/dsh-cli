@@ -128,7 +128,9 @@ try {
         declarationMap: false,
         rootDir: typeRoot,
         allowImportingTsExtensions: true,
-        typeRoots: [join(tuiRoot, 'node_modules/@types')],
+        // Harness source uses its own Node types (including path.PlatformPath).
+        // The normal CLI build checks the consumer's Node types separately.
+        typeRoots: [join(sourceRoot, 'node_modules/@types'), join(tuiRoot, 'node_modules/@types')],
         paths: sourcePaths,
       },
     }, null, 2)}\n`)

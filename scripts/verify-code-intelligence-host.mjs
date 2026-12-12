@@ -19,6 +19,7 @@ const { default: Loader } = await module('@deepseek-ai/cordis-plugin-loader')
 const { default: AgentPresetRegistry } = await module('@deepseek-ai/dsh-agent-preset-registry')
 const { default: SessionStore } = await module('@deepseek-ai/dsh-session-store')
 const { default: AgentRegistry } = await module('@deepseek-ai/dsh-agent')
+const { default: PersistedSessionData } = await module('@deepseek-ai/dsh-session-data-persisted')
 const { default: SessionProjectionRegistry } = await module('@deepseek-ai/dsh-session-projection')
 const { createScope } = await module('@deepseek-ai/dsh-scope')
 const { parse } = await module('yaml')
@@ -52,6 +53,7 @@ try {
   const providerRoot = resolve(require.resolve('@askdkc/dsh-lsp-server/package.json'), '..')
   const patch = parse(await readFile(join(providerRoot, 'cordis.patch.yml'), 'utf8'))
   const bundle = patch.flatMap(item => item.insert ?? [])
+  await ctx.plugin(PersistedSessionData)
   await ctx.plugin(SessionProjectionRegistry)
   const host = [
     { id: 'fs', name: '@deepseek-ai/dsh-fs-local', config: { cwd: workspace } },

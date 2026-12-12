@@ -11,6 +11,16 @@ minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - kiokuko-dsh
   - agenticreplay
+  # Track Harness alpha builds on release day, as in the root workspace.
+  - '@deepseek-ai/dsh@0.3.0-alpha.1'
+  - '@deepseek-ai/dsh-*'
+  - '@deepseek-ai/cordis-plugin-group@1.2.0-alpha.4'
+  - '@deepseek-ai/cordis-plugin-include@1.2.0-alpha.4'
+  - '@deepseek-ai/cordis-plugin-loader@1.2.0-alpha.4'
+  - '@deepseek-ai/cordis-plugin-timer@1.3.0-alpha.4'
+  - '@deepseek-ai/cordis@4.2.0-alpha.4'
+  - '@deepseek-ai/cosmokit@1.10.0-alpha.4'
+  - '@deepseek-ai/schemastery@3.20.0-alpha.4'
 
 supportedArchitectures:
   os:

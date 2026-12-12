@@ -64,7 +64,7 @@ dsh-cli --ignore-kiokuko --resume <session-id>
 源码检出，以及 `DEEPSEEK_API_KEY`。目标是支持最新版本的 DSH。
 兼容性通过已安装包和上游默认分支验证，不维护发布版本白名单；详见 [ADAPTER.md](ADAPTER.md)。
 
-请选择 CLI 和 Harness 均支持的 Node.js 版本。Harness `0.2.3-alpha.4` 要求
+请选择 CLI 和 Harness 均支持的 Node.js 版本。Harness `0.3.0-alpha.1` 要求
 `^24.22.3 || >=26.13.1`。
 
 请递归克隆以获取子模块；已有检出应在安装前运行

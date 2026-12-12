@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt, { renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import * as personaPlugin from '@deepseek-ai/dsh-persona'
@@ -35,6 +36,7 @@ try {
       const config = definition.id === 'liangshen' ? liangshenPersona : definition.plugins.find(p => p.id === 'persona').config
       const ctx = new Context()
       try {
+        await ctx.plugin(PersistedSessionData)
         await ctx.plugin(SessionProjections)
         await ctx.plugin(SystemPrompt, { personaPrefix: 'A custom deployment persona without a language rule.' })
         registerResponseLanguage(ctx)

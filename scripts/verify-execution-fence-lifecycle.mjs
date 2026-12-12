@@ -42,7 +42,7 @@ async function fixture(id) {
     for (const plugin of [LlmRuntime, SessionStore, PersistedSessionData, SessionProjectionRegistry, SystemPrompt, ToolRuntime, AgentRegistry]) await ctx.plugin(plugin)
     await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(JsonlSessionPersistence, { root: join(process.env.HOME, 'sessions') })
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(Host)
     await ctx.plugin({ name: 'fixture-fence-owner', apply(scope) {
       const fence = scope.get('executionFences').attach({ id: 'fixture', tools: ['fenced_eval'], check: () => undefined })

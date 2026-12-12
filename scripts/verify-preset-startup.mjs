@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import AgentPresetRegistry from '@deepseek-ai/dsh-agent-preset-registry'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { composePreset } from '../lib/types/dsh-adapter/presets.js'
 import { settled } from './lib/term-test.mjs'
@@ -37,6 +38,7 @@ async function runtime() {
   ctx.baseUrl = new URL('../cordis.patch.yml', import.meta.url).href
   ctx.provide('agents', {}) // The stubbed terminal never creates a model Agent.
   await ctx.plugin(Loader)
+  await ctx.plugin(PersistedSessionData)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentPresetRegistry, { default: 'fixture' })
   ctx.loader.builtins.frontend = entry

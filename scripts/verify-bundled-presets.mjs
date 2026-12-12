@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import AgentPresetRegistry from '@deepseek-ai/dsh-agent-preset-registry'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import { parse } from 'yaml'
@@ -105,6 +106,7 @@ try {
 
   runtime.baseUrl = new URL('../cordis.patch.yml', import.meta.url).href
   await runtime.plugin(Loader)
+  await runtime.plugin(PersistedSessionData)
   await runtime.plugin(SessionProjectionRegistry)
   await runtime.plugin(AgentRegistry)
   await runtime.plugin(AgentPresetRegistry, { default: 'liangshen' })

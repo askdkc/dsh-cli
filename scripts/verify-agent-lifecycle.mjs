@@ -81,7 +81,7 @@ try {
   }
   await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'sessions') })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   ctx.llm.registerAdapter(['scripted'], new ScriptedAdapter())
   ctx.tools.register(defineTool({
     name: 'echo', description: 'local regression fixture', parameters: {},
