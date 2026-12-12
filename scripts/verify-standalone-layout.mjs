@@ -9,7 +9,19 @@ import YAML from 'yaml'
 // The builder copies this policy before resolving the packaged CLI's dependencies.
 const installPolicy = YAML.parse(readFileSync(new URL('../standalone/pnpm-workspace.yaml', import.meta.url), 'utf8'))
 assert.equal(installPolicy.minimumReleaseAge, 1440)
-assert.deepEqual(installPolicy.minimumReleaseAgeExclude, ['kiokuko-dsh', 'agenticreplay'])
+// Only the approved Harness packages may bypass the age gate at their locked versions.
+const { packages } = YAML.parse(readFileSync(new URL('../standalone/pnpm-lock.yaml', import.meta.url), 'utf8'))
+const pinnedExclusions = [
+  'dsh', 'cordis-plugin-group', 'cordis-plugin-include', 'cordis-plugin-loader',
+  'cordis-plugin-timer', 'cordis', 'cosmokit', 'schemastery',
+].map(name => {
+  const matches = Object.keys(packages).filter(key => key.startsWith(`@deepseek-ai/${name}@`))
+  assert.equal(matches.length, 1, `expected one locked version of @deepseek-ai/${name}`)
+  return matches[0]
+})
+assert.deepEqual(installPolicy.minimumReleaseAgeExclude.toSorted(), [
+  'kiokuko-dsh', 'agenticreplay', '@deepseek-ai/dsh-*', ...pinnedExclusions,
+].sort())
 assert.equal(installPolicy.allowBuilds['kiokuko-dsh'], false, 'optional Lisp must not compile for the build host during cross-packaging')
 for (const name of ['koffi', 'node-pty', '@deepseek-ai/dsh-subprocess-local']) {
   assert.equal(installPolicy.allowBuilds[name], true, `${name} remains required for the standalone runtime`)
