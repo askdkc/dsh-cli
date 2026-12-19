@@ -32,6 +32,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import YAML from 'yaml'
+import { reportLockChanges, verifyWorkspace } from './lib/harness-release-policy.mjs'
 import { standaloneTarget, stageStandaloneLauncher, pruneForeignPackages, prepareTargetPty } from './lib/standalone-layout.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -70,9 +71,8 @@ const runtimeTar = join(standaloneDir, 'runtime.tar.gz')
 // 构建在临时目录运行，不改写仓库里的 manifest 或 lockfile。lockfile-only
 // 仍遵守 minimumReleaseAge，避免选到刚发布的第三方依赖；随后 frozen
 // install 严格使用生成的锁文件。
-const FIRST_PARTY_PACKAGES = ['dsh-working-activity']
+const approvedStandaloneLock = verifyWorkspace('standalone')
 const workspaceYamlPath = join(standaloneDir, 'pnpm-workspace.yaml')
-const lockfilePath = join(standaloneDir, 'pnpm-lock.yaml')
 const standalonePkgPath = join(standaloneDir, 'package.json')
 const workspaceConfig = YAML.parse(readFileSync(workspaceYamlPath, 'utf8'))
 // Lifecycle scripts run on the build host, including when cross-packaging.
@@ -81,76 +81,6 @@ workspaceConfig.supportedArchitectures = {
   os: [...new Set([target.os, process.platform])], cpu: [...new Set([target.cpu, process.arch])], libc: ['glibc'],
 }
 writeFileSync(workspaceYamlPath, YAML.stringify(workspaceConfig))
-
-/**
- * Distinct resolved versions of each first-party package in the lockfile —
- * packages/snapshot section keys read `'name@version'` / `'name@version(peers)'`.
- */
-function firstPartyLockfileVersions() {
-  const result = new Map(FIRST_PARTY_PACKAGES.map(name => [name, new Set()]))
-  let text = ''
-  try {
-    text = readFileSync(lockfilePath, 'utf8')
-  } catch {
-    return result
-  }
-  for (const name of FIRST_PARTY_PACKAGES) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    // Scoped names serialize as `'name@version'` (quoted), unscoped as
-    // `name@version:` — the leading quote is optional and the capture stops
-    // at a quote, a peer-suffix `(`, or the key's trailing `:`.
-    const pattern = new RegExp(`^  '?${escaped}@([^'(:\\s]+)`, 'gm')
-    for (const match of text.matchAll(pattern)) result.get(name).add(match[1])
-  }
-  return result
-}
-
-/**
- * Ensure the workspace config's minimumReleaseAgeExclude carries exact
- * entries for the given first-party versions (stale own entries replaced,
- * foreign entries preserved). Returns true when the file was written.
- */
-function syncReleaseAgeExcludes(versionsByName) {
-  let text = ''
-  try {
-    text = readFileSync(workspaceYamlPath, 'utf8')
-  } catch {
-    return false
-  }
-  const ours = []
-  for (const [name, versions] of versionsByName) {
-    if (versions.size > 0) ours.push(`  - '${name}@${[...versions].sort().join(' || ')}'`)
-  }
-  if (ours.length === 0) return false
-  const lines = text.split(/\r?\n/)
-  let blockStart = -1
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    if (line !== '' && line === line.trimStart() && /^minimumReleaseAgeExclude:/.test(line)) {
-      blockStart = i
-      break
-    }
-  }
-  if (blockStart === -1) {
-    if (lines.length > 0 && lines[lines.length - 1] !== '') lines.push('')
-    lines.push('minimumReleaseAgeExclude:', ...ours)
-  } else {
-    let blockEnd = blockStart + 1
-    const kept = []
-    for (let i = blockStart + 1; i < lines.length; i++) {
-      const line = lines[i]
-      if (line === '' || line === line.trimStart()) break
-      blockEnd = i + 1
-      const item = line.trim().replace(/^-\s*/, '').replace(/^'(.*)'$/, '$1')
-      if (!FIRST_PARTY_PACKAGES.some(name => item === name || item.startsWith(`${name}@`))) kept.push(line)
-    }
-    lines.splice(blockStart + 1, blockEnd - blockStart - 1, ...kept, ...ours)
-  }
-  const next = `${lines.join('\n')}\n`
-  if (next === text) return false
-  writeFileSync(workspaceYamlPath, next, 'utf8')
-  return true
-}
 
 console.log(`\n============================================`)
 console.log(`  dsh-CLI Standalone Bundle Builder`)
@@ -190,15 +120,9 @@ console.log('==> 构建 runtime.tar.gz 运行时资源包…')
 rmSync(runtimeTar, { force: true })
 console.log('    正在同步 lockfile（仅重解析改写的 spec）…')
 // 本地 tarball 改写了 fork 的依赖 spec；供应链年龄策略在解析时继续生效。
-execSync('pnpm install --lockfile-only --no-frozen-lockfile', { cwd: standaloneDir, stdio: 'inherit' })
-const firstParty = firstPartyLockfileVersions()
-if (syncReleaseAgeExcludes(firstParty)) {
-  const described = [...firstParty.entries()]
-    .filter(([, versions]) => versions.size > 0)
-    .map(([name, versions]) => `${name}@${[...versions].sort().join(' || ')}`)
-    .join(', ')
-  console.log(`    已同步 minimumReleaseAgeExclude：${described}`)
-}
+execSync('pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts', { cwd: standaloneDir, stdio: 'inherit' })
+const stagedLock = verifyWorkspace('standalone', standaloneDir)
+reportLockChanges(approvedStandaloneLock, stagedLock, 'standalone staging')
 console.log('    正在执行 pnpm install…')
 // --frozen-lockfile：便携包供应链锁死——install 只按 pnpm-lock.yaml 的
 // 已解析版本装包，绝不隐式改 lock 拉新（--no-frozen-lockfile 会让每次

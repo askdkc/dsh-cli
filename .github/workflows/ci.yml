@@ -101,6 +101,7 @@ jobs:
       # （--ignore-scripts 对依赖无影响：pnpm-workspace.yaml 的 allowBuilds
       # 本就禁了 esbuild/koffi 的构建脚本。）
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm verify:harness-release-policy
 
       # lib/ is not checked in. Compile it once from a clean output directory;
       # the following gates reuse this exact runtime instead of rebuilding it.
@@ -235,6 +236,7 @@ jobs:
             .upstream/deepseek-harness/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm verify:harness-release-policy
 
       # The default branch can be ahead of npm. Pin both profile runs to
       # one published release while testing source APIs at the checkout SHA.
@@ -542,6 +544,7 @@ jobs:
 
       # 与 build job 相同的显式编译语义。
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm verify:harness-release-policy
 
       - run: pnpm compile
 

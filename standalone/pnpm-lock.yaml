@@ -4,6 +4,10 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  kiokuko-dsh@latest: 0.2.89
+  agenticreplay@latest: 0.1.34
+
 importers:
 
   .:

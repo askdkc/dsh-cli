@@ -40,11 +40,16 @@ Web 的 insert ID 冲突、禁用所有权和 TUI 与 Web 的有意差异按结�
 ## 上游更新
 
 - manifest 不钉住 DSH 版本；lockfile 记录实际解析结果，普通安装与构建使用 frozen lockfile。
-  DSH 子包的 `latest` 标签可能落后于 CLI。用 `pnpm update:dsh` 更新后，
-  核对 `next` 解析的子包版本与 `@deepseek-ai/dsh@latest` 一致，
-  再执行 `pnpm install --frozen-lockfile --ignore-scripts` 并提交通过验证的 lockfile。
-  同捆插件用 `pnpm --dir dsh-auth update '@deepseek-ai/dsh-*'`，portable 模板用
-  `pnpm --dir standalone update @deepseek-ai/dsh`。无需逐版改写 manifest。
+  更新前先审查 `scripts/harness-release-approvals.json` 中的包名和版本，在对应的
+  `dshVersions` 中保留当前版本并加入目标版本，运行 `pnpm sync:harness-release-policy`。
+  根目录用 `pnpm update:dsh`，便携模板用 `pnpm update:dsh:standalone`。
+  两个命令只更新锁文件，验证失败会恢复原文件。认证包单独运行
+  `pnpm --dir dsh-auth update '@deepseek-ai/dsh-*'`。
+  核对 `next` 解析的子包版本与 `@deepseek-ai/dsh@latest` 一致，移除不再使用的审批项，
+  重新同步并运行 `pnpm verify:harness-release-policy` 和 `pnpm install --frozen-lockfile --ignore-scripts`。
+- 发布包保留 `kiokuko-dsh` 和 `agenticreplay` 的 `latest` 标签。更新这两个依赖时，
+  同步修改 `firstPartyExempt` 及根目录和 standalone 的 `pnpm-workspace.yaml` 中对应的
+  `@latest` 覆盖项，重新生成两份锁文件，确保便携包使用与开发环境相同的版本。
 - CI `upstream-contract` 检出上游默认分支并记录 commit SHA；源码类型声明来自该 checkout，
   安装与升级测试单独解析一次 `@deepseek-ai/dsh@latest`，共用该版本。
   即使版本号相同，CI 也分别验证源码与已安装包的 Web patch。`DSH_HARNESS_SOURCE_ROOT` 优先，否则使用相邻的
