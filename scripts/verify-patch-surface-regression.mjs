@@ -39,6 +39,16 @@ try {
     check('verify-patch-surface.ts', true)
     check('verify-web-coexistence.mjs', true)
   }
+  // Same release label, different source and published Workflow support.
+  const workflow = parseDocument(installedPatch, { logLevel: 'silent' })
+  workflow.contents.items = workflow.contents.items.filter(row => !['workflow-ptc', 'tool-workflow'].includes(row.get('id')))
+  const withoutWorkflow = workflow.toString()
+  writeFileSync(join(web, 'cordis.patch.yml'), withoutWorkflow)
+  check('verify-patch-surface.ts', true)
+  for (const id of ['workflow-ptc', 'tool-workflow']) {
+    writeFileSync(join(web, 'cordis.patch.yml'), withoutWorkflow + stringify([{ id, disabled: true }]))
+    check('verify-patch-surface.ts', false, /webAppDisablesBeyondTui/)
+  }
   // Simulate a future source bundle removing Goal from both base and Web.
   // Its disable still exists in the installed baseline but has no source target.
   const retiredPatch = parseDocument(installedPatch, { logLevel: 'silent' })

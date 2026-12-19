@@ -94,7 +94,7 @@ try {
     await writeFile(join(host, 'package.json'), await readFile(join(providedHost, 'package.json')))
     await symlink(join(providedHost, 'node_modules'), join(host, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
   } else {
-    await writeFile(join(host, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies: { '@deepseek-ai/dsh': process.env.DSH_AUTH_TEST_VERSION ?? 'alpha' } }))
+    await writeFile(join(host, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies: { '@deepseek-ai/dsh': process.env.DSH_AUTH_TEST_VERSION ?? 'latest' } }))
     run('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund'])
   }
   const hostPackage = JSON.parse(await readFile(join(host, 'node_modules/@deepseek-ai/dsh/package.json')))

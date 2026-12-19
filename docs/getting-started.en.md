@@ -101,7 +101,7 @@ resolve this. Both first-party dependencies still track `latest`.
 In a local consumer with the DSH host installed:
 
 ```sh
-npm install --ignore-scripts @deepseek-ai/dsh@alpha @askdkc/dsh-cli
+npm install --ignore-scripts @deepseek-ai/dsh@latest @askdkc/dsh-cli
 bun -e "await import('@askdkc/dsh-cli'); await import('@askdkc/dsh-cli/extensions')"
 ```
 

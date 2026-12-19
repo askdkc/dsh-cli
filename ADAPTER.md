@@ -12,7 +12,7 @@ UI 层(`screens/`、`components/`、`ink/`、`hooks/`、`utils/`、`terminal-uti
 
 ## 上游契约
 
-- 宿主 peer 范围为 `*`；Cordis/Schemastery 开发依赖跟随 `latest`，DSH dev 和 standalone host 跟随可移动的 `alpha` 发布通道，不维护版本白名单。
+- 宿主 peer 范围为 `*`；Cordis/Schemastery 和 standalone 的 `@deepseek-ai/dsh` 跟随 `latest`，DSH 子包的开发依赖跟随 `next`。
   pnpm 的 frozen-lockfile 检查不允许 `*` 对应 prerelease，所以获取依赖使用 dist-tag。
   兼容性由实际 API、类型和 patch 所有权验证。
 - `verify:contract` 检查 blessed list 中的开发依赖是否存在；Cordis/Schemastery 不比较 major；实际 lifecycle、Schema API 和类型检查决定可用性。
@@ -40,13 +40,14 @@ Web 的 insert ID 冲突、禁用所有权和 TUI 与 Web 的有意差异按结�
 ## 上游更新
 
 - manifest 不钉住 DSH 版本；lockfile 记录实际解析结果，普通安装与构建使用 frozen lockfile。
-  npm `latest` 标签可能滞后于预发布；更新到 alpha 通道时可用
-  `pnpm update:dsh`，保持 peer 的 `*` 和 dev 的 `alpha`，
+  DSH 子包的 `latest` 标签可能落后于 CLI。用 `pnpm update:dsh` 更新后，
+  核对 `next` 解析的子包版本与 `@deepseek-ai/dsh@latest` 一致，
   再执行 `pnpm install --frozen-lockfile --ignore-scripts` 并提交通过验证的 lockfile。
   同捆插件用 `pnpm --dir dsh-auth update '@deepseek-ai/dsh-*'`，portable 模板用
   `pnpm --dir standalone update @deepseek-ai/dsh`。无需逐版改写 manifest。
 - CI `upstream-contract` 检出上游默认分支并记录 commit SHA；源码类型声明来自该 checkout，
-  不借用旧 npm 发布版的声明。`DSH_HARNESS_SOURCE_ROOT` 优先，否则使用相邻的
+  安装与升级测试单独解析一次 `@deepseek-ai/dsh@latest`，共用该版本。
+  即使版本号相同，CI 也分别验证源码与已安装包的 Web patch。`DSH_HARNESS_SOURCE_ROOT` 优先，否则使用相邻的
   `deepseek-harness`。显式指定或 CI 必需的源码缺失时失败。
 - 旧 SQLite 迁移工具的依赖闭包继续隔离在 `vendor/sqlite-island`，不限制当前 host。
 - 上游实际 API 变化在 `src/dsh-adapter/` 内修复；不因版本更新增加旧版分支。
@@ -64,7 +65,7 @@ Loader 行只调度 TUI runtime，Config 仍由原 Loader 行拥有。
 `applyPatches`/`applyEntryPatches` 返回 `{ data, index }`；消费方取 `.data` 传给 Loader，
 不把整个结果当作条目数组。
 `@deepseek-ai/dsh-error` 是多个 host 包（例如 `dsh-typert-protocol`）的必需 peer。
-本仓库 `autoInstallPeers: false`，所以它随其他 host 包一起留在 devDependencies 的 `alpha` 通道，
+本仓库 `autoInstallPeers: false`，所以它随其他 host 包一起留在 devDependencies 的 `next` 通道，
 既不进 `dependencies`/`optionalDependencies`，也不成为 TUI 自己的 peer。
 设置使用 Config 的 volatile 字段、owner 的 Loader ID 和更新事件，写入当前 profile。
 不注册旧 settings.yaml scope。当前 TUI 自定义事件仍在严格读取前注册；

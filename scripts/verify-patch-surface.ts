@@ -129,9 +129,13 @@ function declaredIds(text: string): Set<string> {
   return ids
 }
 
-function comparison(tui: ParsedPatch, webApp: WebBaseline, officialDisabledIds: ReadonlySet<string>): WebComparison {
+function comparison(
+  tui: ParsedPatch,
+  webApp: WebBaseline,
+  webDisableSet: ReadonlySet<string>,
+  officialDisabledIds: ReadonlySet<string>,
+): WebComparison {
   const tuiDisableSet = disabledIds(tui, webApp.baseUrl)
-  const webDisableSet = disabledIds(webApp.patch, webApp.baseUrl)
   const webAppPatch = webApp.patch
   const webInsertSet = new Set(webAppPatch.inserts.map(row => row.id))
   return {
@@ -191,20 +195,24 @@ const ownSurface = {
   inserts: tui.inserts.map(row => row.id),
   configOverrides: tui.overrides.filter(row => !row.disabled && row.hasConfig).map(row => row.id),
 }
-// These differences express TUI ownership, not a particular DSH release.
-const expectedComparison: WebComparison = {
-  disablesBeyondWebApp: [],
-  webAppDisablesBeyondTui: ['tool-plugin-manager', 'workflow-ptc'],
-  insertsSharedWithWebApp: [],
-}
 if (baselines.length === 0) throw new Error('patch-surface requires a Web baseline')
-const officialDisabledIds = new Set(baselines.flatMap(webApp => [...disabledIds(webApp.patch, webApp.baseUrl)]))
-for (const webApp of baselines) {
-  const actual = comparison(tui, webApp, officialDisabledIds)
-  for (const key of Object.keys(expectedComparison) as Array<keyof WebComparison>) {
-    if (JSON.stringify([...actual[key]].sort()) !== JSON.stringify([...expectedComparison[key]].sort())) {
+const comparisons = baselines.map(webApp => ({ webApp, disabled: disabledIds(webApp.patch, webApp.baseUrl) }))
+const officialDisabledIds = new Set(comparisons.flatMap(({ disabled }) => [...disabled]))
+for (const { webApp, disabled } of comparisons) {
+  // npm and the default branch can share a version while only npm still
+  // delegates Workflow to presets. Its engine and tool must move together.
+  const expected: WebComparison = {
+    disablesBeyondWebApp: [],
+    webAppDisablesBeyondTui: disabled.has('tool-workflow')
+      ? ['tool-plugin-manager', 'workflow-ptc']
+      : ['tool-plugin-manager'],
+    insertsSharedWithWebApp: [],
+  }
+  const actual = comparison(tui, webApp, disabled, officialDisabledIds)
+  for (const key of Object.keys(expected) as Array<keyof WebComparison>) {
+    if (JSON.stringify([...actual[key]].sort()) !== JSON.stringify([...expected[key]].sort())) {
       throw new Error(`patch-surface: ${webApp.label} web-app ${webApp.version} ${key}: `
-        + `expected ${JSON.stringify(expectedComparison[key])}, got ${JSON.stringify(actual[key])}`)
+        + `expected ${JSON.stringify(expected[key])}, got ${JSON.stringify(actual[key])}`)
     }
   }
 }

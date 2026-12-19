@@ -13,10 +13,10 @@ const liangshen = parse(readFileSync(join(root, 'liangshen', 'agent.cordis.yml')
 assert.ok(Array.isArray(liangshen))
 // Resolve the shipped delegation rows against the installed host API. A removed
 // subpath must fail here, before the standalone TUI tries to create its agent.
-const controls = liangshen.find(row => row.id === 'delegation').config
-  .filter(row => !row.disabled && row.name.startsWith('@deepseek-ai/dsh-tool-subagent-control'))
-assert.ok(controls.length > 0, 'the shipped preset includes subagent controls')
-for (const row of controls) {
+const delegation = liangshen.find(row => row.id === 'delegation').config.filter(row => !row.disabled)
+assert.ok(delegation.some(row => row.name === '@deepseek-ai/dsh-tool-subagent-control'),
+  'the shipped preset includes subagent controls')
+for (const row of delegation) {
   assert.equal(typeof import.meta.resolve(row.name), 'string', `${row.id} must resolve`)
 }
 const metadata = parse(readFileSync(join(root, 'liangshen', 'preset.yml'), 'utf8'))

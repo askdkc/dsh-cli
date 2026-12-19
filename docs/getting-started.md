@@ -104,7 +104,7 @@ CLI 和 auth 运行时；它不声称支持无人值守安装，也不声称已�
 在安装了 DSH host 的本地使用项目中：
 
 ```sh
-npm install --ignore-scripts @deepseek-ai/dsh@alpha @askdkc/dsh-cli
+npm install --ignore-scripts @deepseek-ai/dsh@latest @askdkc/dsh-cli
 bun -e "await import('@askdkc/dsh-cli'); await import('@askdkc/dsh-cli/extensions')"
 ```
 

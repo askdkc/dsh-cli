@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@deepseek-ai/dsh": "alpha",
-    "@askdkc/dsh-cli": "*",
+    "@deepseek-ai/dsh": "latest",
     "react-dom": "19.2.0",
     "tar": "7.5.22"
   }
