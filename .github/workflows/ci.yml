@@ -102,6 +102,7 @@ jobs:
       # 本就禁了 esbuild/koffi 的构建脚本。）
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm verify:harness-release-policy
+      - run: node --test scripts/ci-macos-retry.test.mjs
 
       # lib/ is not checked in. Compile it once from a clean output directory;
       # the following gates reuse this exact runtime instead of rebuilding it.

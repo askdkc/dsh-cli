@@ -249,6 +249,12 @@ CI separately routes changes using the path allowlist in
 - A local rebuild exemption does not skip CI; preserve required gates and report
   the actual local verification scope.
 
+If GitHub cannot assign a hosted macOS runner, `.github/workflows/retry-macos.yml`
+retries once after CI finishes. Each affected job must have no runner, no steps
+and a runner allocation failure annotation. The retry includes dependent jobs
+and skips superseded runs, manual cancellations and independent test failures.
+Run `node --test scripts/ci-macos-retry.test.mjs` to check the decision logic.
+
 `verify:build` also checks source hygiene, renderer primitives, theme and
 activity preference migrations, status animations, table layout, and
 side-question behavior.

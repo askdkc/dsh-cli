@@ -1,0 +1,78 @@
+name: Retry macOS runner allocation
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: retry-macos-${{ github.event.workflow_run.id }}
+    permissions:
+      actions: write
+      checks: read
+    steps:
+      # workflow_run has write access. Never check out the triggering revision
+      # or load its artifacts, caches or scripts.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const run = context.payload.workflow_run
+            const repo = context.repo
+            const jobs = await github.paginate(
+              'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs',
+              { ...repo, run_id: run.id, attempt_number: run.run_attempt, per_page: 100 }
+            )
+            const failed = jobs.filter(job => !['success', 'skipped'].includes(job.conclusion))
+            const candidates = failed.filter(job => job.name !== 'ci-gate' || job.conclusion !== 'failure')
+            if (!candidates.length) return
+            // Only standalone-smoke can cause a dependent ci-gate failure.
+            if (failed.length !== candidates.length &&
+                !candidates.some(job => job.name.startsWith('standalone-smoke ('))) return
+
+            for (const job of candidates) {
+              if (!job.labels?.some(label => label.startsWith('macos-')) ||
+                  !['cancelled', 'failure', 'timed_out'].includes(job.conclusion) ||
+                  job.runner_id || job.runner_name || job.steps?.length) {
+                return core.info('A job failed for a reason other than macOS runner allocation.')
+              }
+              const id = /\/check-runs\/(\d+)$/.exec(job.check_run_url)?.[1]
+              if (!id) return
+              const annotations = await github.paginate(github.rest.checks.listAnnotations, {
+                ...repo, check_run_id: Number(id), per_page: 100,
+              })
+              if (!annotations.some(a => a.annotation_level === 'failure' &&
+                  a.message.includes('The job was not acquired by Runner of type hosted'))) {
+                return core.info('No hosted runner allocation failure was reported.')
+              }
+            }
+
+            // CI cancels earlier runs on the same ref. Never displace a newer
+            // run or repeat a retry already started by a maintainer.
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              ...repo, workflow_id: run.workflow_id, branch: run.head_branch, per_page: 100,
+            })
+            const current = data.workflow_runs.find(item => item.id === run.id)
+            if (current?.run_attempt !== 1 || current.status !== 'completed' || current.conclusion !== 'failure') return
+            if (data.workflow_runs.some(item => item.run_number > run.run_number &&
+                item.head_repository?.id === current.head_repository?.id)) return
+
+            core.notice(`Retrying ${candidates.length} unassigned macOS job(s) in CI run ${run.id} once.`)
+            if (candidates.length === 1) {
+              await github.request('POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun', {
+                ...repo, job_id: candidates[0].id,
+              })
+            } else {
+              // A single request requeues all affected matrix legs and their dependents.
+              await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs', {
+                ...repo, run_id: run.id,
+              })
+            }

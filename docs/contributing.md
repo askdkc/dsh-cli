@@ -186,6 +186,11 @@ CI 另按 `.github/workflows/ci.yml` 的 `changes` 路径白名单分流：`AGEN
 `.agents/skills/` 和源码中的注释不在文档豁免内，仍会触发代码门禁。本地无需
 重建不代表 CI 会跳过；提交时保留所需门禁并如实说明本地验证范围。
 
+如果 GitHub 无法分配托管的 macOS runner，`.github/workflows/retry-macos.yml`
+会在 CI 结束后自动重试一次。每个受影响的任务都必须没有分配到 runner、没有执行步骤，
+并带有分配失败的注解。重试包含依赖这些任务的下游任务。已有更新的运行、手动取消
+或同时有其他测试失败时不重试。运行 `node --test scripts/ci-macos-retry.test.mjs` 可验证判定逻辑。
+
 `verify:build` 也检查源码输入卫生、渲染原语、主题与活动偏好迁移、状态动画、
 表格布局、mermaid 图表和侧问行为。源码卫生检查只拦截已列明的命名与编译产物回归，不替代
 来源或许可证审计。
