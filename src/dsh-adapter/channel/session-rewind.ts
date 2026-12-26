@@ -1,9 +1,9 @@
-import type { AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { AgentHandle } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { randomUUID } from 'node:crypto'
 import { t } from '../../i18n.js'
-import { liveSessionCreateOptions, liveSessionOffset, sliceLiveSessionSeed, snapshotLiveSessionEvents } from '../compat/index.js'
+import { createSeededAgent, liveSessionOffset, sliceLiveSessionSeed, snapshotLiveSessionEvents } from '../compat/index.js'
 import { dispatchTuiDecision } from '../extension-events.js'
 import { normalizeRewindDoneSummary } from './decisions.js'
 import { composePreset, runningPresetOf } from '../presets.js'
@@ -46,7 +46,7 @@ export function createRewindToAction(
   return async (row: ChatRow, mode: string | null = null): Promise<string | null> => {
     if (row.seq === undefined) return null
     const adoption = deps.binding.capture()
-    const agents = ctx.get('agents') as { create(options: CreateAgentOptions): Promise<AgentHandle> } | undefined
+    const agents = ctx.get('agents')
     if (!agents) {
       deps.notify(t('rewind-unavailable'), { color: 'error' })
       return null
@@ -74,7 +74,7 @@ export function createRewindToAction(
       // Slice the SOURCE snapshot through an inclusive seq. Never
       // sessions.fork(): that registers a real child whose snapshot includes
       // child-owned session/end-seed, so snapshot.length is not the inherited
-      // cut. agents.create owns the new session id.
+      // cut. The new data owns the child session id.
       seed = sliceLiveSessionSeed(deps.binding.agent.session, boundary)
     } catch (error) {
       deps.notify(t('rewind-fork-failed', { err: error instanceof Error ? error.message : String(error) }), { color: 'error' })
@@ -87,7 +87,7 @@ export function createRewindToAction(
     const { reservation } = await reserveNewSession(String(childId))
     let handle: AgentHandle
     try {
-      handle = await deps.binding.prepare(adoption, () => agents.create(liveSessionCreateOptions({
+      handle = await deps.binding.prepare(adoption, () => createSeededAgent(ctx, agents, {
         sessionId: childId,
         seed,
         inheritedCount: seed.length,
@@ -103,7 +103,7 @@ export function createRewindToAction(
           agent.inbox.clear()
           return composed.setup?.(agentCtx, agent)
         },
-      })))
+      }))
     } catch {
       reservation.abandon()
       deps.notify(t('rewind-create-failed'), { color: 'error' })

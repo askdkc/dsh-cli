@@ -28,6 +28,7 @@ const reproHome = mkdtempSync(joinPath(tmpdir(), 'dshcli-repro-home-'))
 process.env.HOME = reproHome
 process.env.USERPROFILE = reproHome
 
+import { sessionDataFixture } from './lib/seeded-session-fixture.mjs'
 const [{ PassThrough, Writable }, React, { Terminal: XTerm }, { render }, { Chat }, { QuestionStore }, { createChannel }, { settled, sleep }] = await Promise.all([
   import('node:stream'),
   import('react'),
@@ -130,8 +131,9 @@ const services: Record<string, unknown> = {
   sessions: {
     async flush() {},
   },
+  sessionData: sessionDataFixture,
   agents: {
-    async create(options: { sessionId: string; seed: readonly unknown[] }) {
+    async createFromData(options: { sessionId: string; seed: readonly unknown[] }) {
       agentCounter += 1
       const agent = makeAgent(`fork-${agentCounter}`, options.seed)
       return { agent, dispose: async () => {} }

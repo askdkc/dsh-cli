@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import YAML from 'yaml'
-import { declineUndecidedKiokukoBuild } from './opencode-profile-build-policy.mjs'
+import { declineUndecidedBuilds, undecidedOptionalBuilds } from './opencode-profile-build-policy.mjs'
+
+const declineUndecidedKiokukoBuild = policy => declineUndecidedBuilds(policy, ['kiokuko-dsh'])
 
 for (const [name, yaml] of [
   ['missing allowBuilds', 'minimumReleaseAge: 1440\n'],
@@ -33,14 +35,24 @@ test('a declined decision cannot be overwritten on a repeated attempt', () => {
   assert.deepEqual(declined, { 'kiokuko-dsh': false })
 })
 
-test('recognizes pnpm 11 and 12 only for a single optional undecided package', async () => {
-  const { isUndecidedKiokukoBuild } = await import('./opencode-profile-build-policy.mjs')
+test('recognizes pnpm 11 and 12 diagnostics for optional hooks only', () => {
   for (const message of [
     '[ERR_PNPM_IGNORED_BUILDS] Ignored build scripts: kiokuko-dsh@0.2.60\n',
     'Error: ERR_PNPM_IGNORED_BUILDS\n\n  × adding a new package\n  ╰─▶ Ignored build scripts: kiokuko-dsh@0.2.60\n',
   ]) {
-    assert.equal(isUndecidedKiokukoBuild(message), true)
-    assert.equal(isUndecidedKiokukoBuild(message.replace('kiokuko-dsh@0.2.60', 'kiokuko-dsh@0.2.60, other@1.0.0')), false)
-    assert.equal(isUndecidedKiokukoBuild(message.replace('ERR_PNPM_IGNORED_BUILDS', 'ERR_OTHER')), false)
+    assert.deepEqual(undecidedOptionalBuilds(message), ['kiokuko-dsh'])
+    assert.deepEqual(undecidedOptionalBuilds(message.replace('kiokuko-dsh@0.2.60', 'kiokuko-dsh@0.2.60, other@1.0.0')), [])
+    assert.deepEqual(undecidedOptionalBuilds(message.replace('ERR_PNPM_IGNORED_BUILDS', 'ERR_OTHER')), [])
+  }
+})
+
+test('a mixed diagnostic declines only the named optional hooks', () => {
+  const message = 'Error: ERR_PNPM_IGNORED_BUILDS\nIgnored build scripts: core-js@3.52.0, kiokuko-dsh@0.2.99'
+  const names = undecidedOptionalBuilds(message)
+  assert.deepEqual(names, ['core-js', 'kiokuko-dsh'])
+  assert.deepEqual(declineUndecidedBuilds({ other: true }, names), { other: true, 'core-js': false, 'kiokuko-dsh': false })
+  assert.throws(() => declineUndecidedBuilds({ 'core-js': true }, names), /never overwrite/)
+  for (const extra of [', unknown@1.0.0', ', core-js@3.52.0', '\nIgnored build scripts: other@1.0.0']) {
+    assert.deepEqual(undecidedOptionalBuilds(message + extra), [])
   }
 })

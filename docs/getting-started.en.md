@@ -68,6 +68,8 @@ allowBuilds:
   kiokuko-dsh: false
 ```
 
+If pnpm also lists `core-js` and its build decision is pending, add `core-js: false` under the same `allowBuilds` key to skip its optional postinstall script.
+
 For a **failed first installation only**, check the profile's `package.json`.
 If `@askdkc/dsh-cli` is a dependency but is absent from `dsh.profile.bundles`,
 DSH has left it installed but inactive. Remove that incomplete dependency

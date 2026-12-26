@@ -14,7 +14,7 @@ if (process.env.DSH_AUTH_EXPECT_SOURCE) {
 }
 
 async function harness(body) {
-  let calls = 0, recover, reducer, state
+  let calls = 0, recover, reducer, state, eventName
   const events = [], cleanup = []
   const controller = new AbortController()
   // Minimal event/projection host: the scheduling and limits are production
@@ -23,7 +23,12 @@ async function harness(body) {
   await installRetry({
     fiber: { uid: 'fixture' }, logger: { warn() {} },
     sessionProjections: { stateOf: () => state, register(spec) { reducer = spec.apply; state = spec.init(); return { stateOf: () => state } } },
-    on(name, listener) { assert.equal(name, 'agent/request-error'); recover = listener; return () => {} },
+    on(name, listener) {
+      assert.ok(name === 'agent/request-finish' || name === 'agent/request-error', name)
+      eventName = name
+      recover = listener
+      return () => {}
+    },
     effect(factory) { cleanup.push(factory()) },
   })
   const ctx = new Context(); await ctx.plugin(LlmRuntime)
@@ -39,7 +44,13 @@ async function harness(body) {
     assert.equal(chunks.at(-1).reason.failure.code, 'PROVIDER_ERROR')
     return chunks.at(-1).reason.failure
   }
-  const recovery = (failure, policy) => recover({ agent, turn: 1, step: 1, provider: 'opencode', failure, retryPolicy: policy, signal: controller.signal }, async () => undefined)
+  const recovery = (failure, policy) => {
+    const request = { agent, turn: 1, step: 1, retryPolicy: policy, signal: controller.signal }
+    const payload = eventName === 'agent/request-finish'
+      ? { ...request, config: { provider: 'opencode' }, reason: { kind: 'error', failure } }
+      : { ...request, provider: 'opencode', failure }
+    return recover(payload, async () => undefined)
+  }
   try { await body({ attempt, recovery, calls: () => calls, events, controller }) }
   finally { for (const dispose of cleanup) await dispose(); await ctx.fiber.dispose() }
 }

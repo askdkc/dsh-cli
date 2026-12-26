@@ -1,11 +1,11 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type { Agent, AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentHandle } from '@deepseek-ai/dsh-agent'
 import { randomUUID } from 'node:crypto'
 import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { t } from '../../i18n.js'
 import { writeModelPref } from '../../modelPrefs.js'
 import { touchSession } from '../../sessionHistory.js'
-import { liveSessionCreateOptions, sliceLiveSessionSeed } from '../compat/index.js'
+import { createSeededAgent, sliceLiveSessionSeed } from '../compat/index.js'
 import { composePreset, runningPresetOf } from '../presets.js'
 import { reserveNewSession } from '../../sessionMounts.js'
 import { attachSessionToWorkspace } from '../workspace.js'
@@ -46,7 +46,7 @@ export function createModelSwitchAction(
   return async (provider: string, model: string): Promise<boolean> => {
     const adoption = deps.binding.capture()
     if (state.working) { deps.notify(t('model-switch-while-working'), { color: 'warning' }); return false }
-    const agents = ctx.get('agents') as { create(options: CreateAgentOptions): Promise<AgentHandle> } | undefined
+    const agents = ctx.get('agents')
     if (agents === undefined) { deps.notify(t('model-switch-unavailable'), { color: 'error' }); return false }
     let seed: readonly SessionEvent[]
     let taskHandoff: ((target: Agent) => Promise<void>) | undefined
@@ -63,14 +63,14 @@ export function createModelSwitchAction(
       seed = sliceLiveSessionSeed(deps.binding.agent.session)
     } catch (error) { deps.notify(t('model-switch-fork-failed', { err: error instanceof Error ? error.message : String(error) }), { color: 'error' }); return false }
     const childId = SessionId(randomUUID())
-    // Announce the id before the factory: from the moment `agents.create`
+    // Announce the id before the factory: from the moment the factory
     // returns this process holds the only write handle on a log the publisher
     // will not name until its next beat.
     const { reservation } = await reserveNewSession(String(childId))
     const composed = await composePreset(ctx, runningPresetOf(deps.binding.agent.session))
     let handle: AgentHandle
     try {
-      handle = await deps.binding.prepare(adoption, () => agents.create(liveSessionCreateOptions({
+      handle = await deps.binding.prepare(adoption, () => createSeededAgent(ctx, agents, {
         sessionId: childId,
         seed,
         inheritedCount: seed.length,
@@ -79,7 +79,7 @@ export function createModelSwitchAction(
         agentPreset: composed.agentPreset,
         agentOptions: { provider, model },
         setup: composed.setup,
-      })))
+      }))
     } catch (error) { reservation.abandon(); deps.notify(t('model-switch-failed', { err: error instanceof Error ? error.message : String(error) }), { color: 'error', timeoutMs: 8000 }); return false }
     try { await attachSessionToWorkspace(ctx, state.cwd, childId) }
     catch (error) { deps.notify(t('model-switch-attach-failed', { err: error instanceof Error ? error.message : String(error) }), { color: 'warning', timeoutMs: 8000 }) }

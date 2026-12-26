@@ -28,6 +28,7 @@ process.env.HOME = isolatedHome
 process.env.USERPROFILE = isolatedHome
 mkdirSync(joinPath(isolatedHome, '.dsh-cli'), { recursive: true })
 
+import { sessionDataFixture } from './lib/seeded-session-fixture.mjs'
 const [{ Context }, { createChannel }, { collectRecentActivity }, { settled, sleep }] = await Promise.all([
   import('@deepseek-ai/cordis'),
   import('../src/dsh-adapter/channel.js'),
@@ -166,7 +167,8 @@ const subagentRows = (channel: { rows: Array<{ kind: string }> }) => channel.row
   const sent: unknown[][] = []
   initial.followup = message => sent.push((message as { content: unknown[] }).content)
   switched.followup = message => sent.push((message as { content: unknown[] }).content)
-  provide('agents', { create: () => Promise.resolve(makeHandle(switched)) })
+  provide('sessionData', sessionDataFixture)
+  provide('agents', { createFromData: () => Promise.resolve(makeHandle(switched)) })
   provide('sessions', { async flush() {} })
   provide('attachments', {
     imageLimits: {

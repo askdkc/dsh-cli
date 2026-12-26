@@ -13,6 +13,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import WorkspaceRegistry from '@deepseek-ai/dsh-workspace'
+import TuiWorkspaceRuntime, { getHostWorkspaceRuntime } from '../lib/types/dsh-adapter/workspaces.js'
 import { attachSessionToWorkspace } from '../lib/types/dsh-adapter/workspace.js'
 
 const existingCalls = []
@@ -116,6 +117,44 @@ try {
 } finally {
   for (const dispose of disposers.reverse()) await dispose()
   rmSync(actualRoot, { recursive: true, force: true })
+}
+
+// Environment-backed records expose neither path nor status. Multiple records
+// can own the same main directory, and an existing Session owner takes priority.
+const envCtx = new Context()
+const envRoot = mkdtempSync(join(tmpdir(), 'dsh-cli-environment-'))
+try {
+  const records = [
+    { id: 'one', defaultEnvironmentId: 'project', title: 'Project', async setTitle(title) { this.title = title } },
+    { id: 'two', defaultEnvironmentId: 'missing', title: 'Missing' },
+  ]
+  const deleted = []
+  envCtx.provide('workspaceRegistry', {
+    list: () => records,
+    environments: { mainDirectory: id => id === 'project' ? envRoot : join(envRoot, 'missing') },
+    resolveBySession: id => id === 'owned' ? records[1] : undefined,
+    resolveByPath: () => assert.fail('a resumed session keeps its workspace'),
+    delete: async id => { deleted.push(id); return true },
+  })
+  await envCtx.plugin(TuiWorkspaceRuntime)
+  const host = getHostWorkspaceRuntime(envCtx.get('tuiWorkspaces'))
+  assert.equal(await attachSessionToWorkspace(envCtx, envRoot, 'owned'), true)
+  assert.deepEqual((await host.listRegistry()).map(({ id, path, present }) => [id, path, present]), [
+    ['one', envRoot, true], ['two', join(envRoot, 'missing'), false],
+  ])
+  assert.equal((await host.list(envRoot)).length, 2)
+  await host.rename(envRoot, 'Renamed')
+  assert.equal(host.describe(envRoot).label, 'Renamed')
+  records.push({ id: 'three', defaultEnvironmentId: 'project', title: 'Another' })
+  await assert.rejects(host.remove(envRoot), /Multiple workspaces/)
+  await assert.rejects(host.rename(envRoot, 'Wrong'), /Multiple workspaces/)
+  assert.equal(records[0].title, 'Renamed')
+  assert.deepEqual(deleted, [])
+  assert.equal(await host.remove(join(envRoot, 'missing')), true)
+  assert.deepEqual(deleted, ['two'])
+} finally {
+  await envCtx.fiber.dispose()
+  rmSync(envRoot, { recursive: true, force: true })
 }
 
 const plugin = readFileSync(new URL('../src/dsh-adapter/plugin.ts', import.meta.url), 'utf8')

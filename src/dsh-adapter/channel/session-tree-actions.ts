@@ -1,9 +1,9 @@
-import type { AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { AgentHandle } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { randomUUID } from 'node:crypto'
 import { t } from '../../i18n.js'
-import { appendInterruptedTurnEnd, liveSessionCreateOptions, liveSessionOffset, snapshotLiveSessionEvents } from '../compat/index.js'
+import { appendInterruptedTurnEnd, createSeededAgent, liveSessionOffset, snapshotLiveSessionEvents } from '../compat/index.js'
 import { readPersistedSession, type SessionReader } from '../compat/persistence.js'
 import { closeLiveForkTurn } from '../compat/liveSession.js'
 import { composePreset, resolvePersistedPreset, runningPresetOf } from '../presets.js'
@@ -42,7 +42,7 @@ export function createTreeRewindAction(
 ) {
   return async (sessionId: string, seq: number, mode: 'rewind' | 'fork' = 'rewind'): Promise<string | null> => {
     const adoption = deps.binding.capture()
-    const agents = ctx.get('agents') as { create(options: CreateAgentOptions): Promise<AgentHandle> } | undefined
+    const agents = ctx.get('agents')
     if (!agents) {
       deps.notify(t('rewind-unavailable'), { color: 'error' })
       return null
@@ -110,7 +110,7 @@ export function createTreeRewindAction(
     const { reservation } = await reserveNewSession(String(childId))
     let handle: AgentHandle
     try {
-      handle = await deps.binding.prepare(adoption, () => agents.create(liveSessionCreateOptions({
+      handle = await deps.binding.prepare(adoption, () => createSeededAgent(ctx, agents, {
         sessionId: childId,
         seed,
         inheritedCount,
@@ -129,7 +129,7 @@ export function createTreeRewindAction(
           if (mode === 'rewind') agent.inbox.clear()
           return composed.setup?.(agentCtx, agent)
         } : composed.setup,
-      })))
+      }))
     } catch {
       reservation.abandon()
       deps.notify(t('rewind-create-failed'), { color: 'error' })

@@ -27,6 +27,7 @@ const reproHome = mkdtempSync(join(tmpdir(), 'dshcli-compact-switch-'))
 process.env.HOME = reproHome
 process.env.USERPROFILE = reproHome
 
+import { sessionDataFixture } from './lib/seeded-session-fixture.mjs'
 const [{ createChannel }, { settled }] = await Promise.all([
   import('../src/dsh-adapter/channel.js'),
   import('./lib/term-test.mjs'),
@@ -116,7 +117,7 @@ function makeCompaction(script: Script) {
   }
 }
 
-// ---- 组装 ctx：source snapshot / agents.create 记录调用顺序 -----------------
+// ---- 组装 ctx：source snapshot / agents.createFromData 记录调用顺序 -----------------
 function assemble(script: Script) {
   // Each assembly is an independent session: restart the event sequence so the
   // log's `seq` stays index-aligned (makeAgent publishes `seq: events.length`)
@@ -131,8 +132,9 @@ function assemble(script: Script) {
   const compaction = makeCompaction(script)
   let agentCounter = 0
   const services: Record<string, unknown> = {
+    sessionData: sessionDataFixture,
     agents: {
-      async create(options: { sessionId: string; seed: readonly unknown[] }) {
+      async createFromData(options: { sessionId: string; seed: readonly unknown[] }) {
         mark('create')
         agentCounter += 1
         return { agent: makeAgent(`fork-${agentCounter}`, options.seed), dispose: async () => {} }

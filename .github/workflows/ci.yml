@@ -238,16 +238,24 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm verify:harness-release-policy
 
-      # The default branch can be ahead of npm. Pin both profile runs to
-      # one published release while testing source APIs at the checkout SHA.
-      - name: Record upstream revision and latest published DSH
+      # Resolve the tags together. Keep latest as the install/upgrade baseline
+      # and smoke-test the newest preview when it is ahead of latest.
+      - name: Record upstream revision and published DSH versions
         run: |
           sha=$(git -C "$DSH_HARNESS_SOURCE_ROOT" rev-parse HEAD)
-          version=$(npm view @deepseek-ai/dsh@latest version)
-          node_modules/.bin/semver "$version"
           echo "DSH_SOURCE_SHA=$sha" >> "$GITHUB_ENV"
-          echo "DSH_AUTH_TEST_VERSION=$version" >> "$GITHUB_ENV"
-          echo "DSH source: $sha | npm latest: $version" >> "$GITHUB_STEP_SUMMARY"
+          echo "DSH source: $sha" >> "$GITHUB_STEP_SUMMARY"
+          npm view @deepseek-ai/dsh dist-tags --json | node --input-type=module -e '
+            import { readFileSync, appendFileSync } from "node:fs"
+            import semver from "semver"
+            const { latest, next, alpha } = JSON.parse(readFileSync(0, "utf8"))
+            const versions = [latest, next, alpha].filter(v => v !== undefined)
+            if (!latest || versions.some(v => !semver.valid(v))) throw new Error("Invalid DSH dist-tags")
+            const newest = semver.rsort(versions)[0]
+            console.log(`DSH_AUTH_TEST_VERSION=${latest}`)
+            console.log(`DSH_NEWEST_VERSION=${newest}`)
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, `DSH npm latest: ${latest}, newest: ${newest}\n`)
+          ' >> "$GITHUB_ENV"
 
       # Validate the lockfile install and the current upstream source patch.
       - run: pnpm build
@@ -266,6 +274,9 @@ jobs:
       # Upgrade a generated baseline to the packed candidate using the real
       # profile installer. Provider expectations come from the installed package.
       - run: pnpm verify:opencode-profile
+      - name: Verify the newest published DSH preview in a fresh profile
+        if: env.DSH_NEWEST_VERSION != env.DSH_AUTH_TEST_VERSION
+        run: DSH_AUTH_TEST_VERSION="$DSH_NEWEST_VERSION" pnpm verify:opencode-profile --host-default
       - name: Record successful compatibility result
         run: echo "Compatibility passed for DSH source $DSH_SOURCE_SHA (types, Session and provider runtime) and npm $DSH_AUTH_TEST_VERSION (profile install and upgrade)." >> "$GITHUB_STEP_SUMMARY"
 

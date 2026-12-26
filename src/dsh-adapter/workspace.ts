@@ -1,7 +1,7 @@
 /**
  * Workspace-ledger integration shared by every TUI session entry path.
  *
- * A Session header's cwd is only a membership prerequisite. Web grouping is
+ * A Session header's cwd supplies a default for new membership. Web grouping is
  * owned by the durable WorkspaceRegistry account, so a newly created Session
  * must be attached after `agents.create()` succeeds. Resuming also attaches
  * idempotently, which migrates sessions written by older TUI versions.
@@ -28,6 +28,9 @@ export async function attachSessionToWorkspace(
   const registry = ctx.get('workspaceRegistry') as WorkspaceRegistry | undefined
   if (registry === undefined) return false
 
+  // A resumed Session can already belong to another environment with a different cwd.
+  if ('resolveBySession' in registry && typeof registry.resolveBySession === 'function'
+    && registry.resolveBySession(sessionId)) return true
   const workspace = await registry.resolveByPath(cwd) ?? await registry.create(cwd)
   await workspace.attachSession(sessionId)
   return true

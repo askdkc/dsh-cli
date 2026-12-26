@@ -4,7 +4,8 @@
  * Physical JSONL seedLength belongs to the storage reader, not the live API.
  */
 import { SessionSeq, SessionLogOffset, interruptedTurnClosers } from '@deepseek-ai/dsh-session'
-import type { CreateAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { Context } from '@deepseek-ai/cordis'
+import type { AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 
 interface LiveSessionShape {
@@ -193,8 +194,8 @@ export interface LiveSessionCreateRequest {
   readonly setup?: CreateAgentOptions['setup']
 }
 
-/** Create a seeded agent using the current host contract. */
-export function liveSessionCreateOptions(request: LiveSessionCreateRequest): CreateAgentOptions {
+/** Keep the exact inherited cut separate from the child metadata. */
+export function liveSessionCreateOptions(request: LiveSessionCreateRequest) {
   const seedMetadata = liveSessionSeedMetadata(request.inheritedCount)
   return {
     sessionId: request.sessionId,
@@ -209,4 +210,22 @@ export function liveSessionCreateOptions(request: LiveSessionCreateRequest): Cre
     agentOptions: request.agentOptions,
     ...(request.setup === undefined ? {} : { setup: request.setup }),
   }
+}
+
+/** History belongs to writable Session data. Only empty sessions use agents.create(). */
+export async function createSeededAgent(
+  ctx: Context,
+  agents: Context['agents'],
+  request: LiveSessionCreateRequest,
+): Promise<AgentHandle> {
+  const { sessionId, meta, seed, inheritedEventCount, ...start } = liveSessionCreateOptions(request)
+  // The published 0.3 registry requires mode. Newer registries accept it for new data.
+  const options = { mode: 'create' as const, ...start }
+  const sessionData = ctx.get('sessionData')
+  if (!sessionData || typeof agents.createFromData !== 'function') {
+    throw new Error('Seeded sessions require sessionData and agents.createFromData')
+  }
+  const data = await sessionData.create(sessionId, meta, { seed, inheritedEventCount })
+  // Ownership transfers on entry, including on startup failure.
+  return agents.createFromData(data, options)
 }

@@ -18,7 +18,8 @@ import xterm from '@xterm/headless'
 import { Context } from '@deepseek-ai/cordis'
 import { type Session, SessionId } from '@deepseek-ai/dsh-session'
 import { createUserMessage, createAssistantMessage, type UserMessage } from '@deepseek-ai/dsh-llm'
-import type { CreateAgentOptions } from '@deepseek-ai/dsh-agent'
+import PersistedSessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionStore, { Session as RuntimeSession } from '@deepseek-ai/dsh-session-store'
 import { settled, sleep, viewportLines } from './lib/term-test.mjs'
 
 const home = mkdtempSync(join(tmpdir(), 'dsh-cli-rewind-edit-'))
@@ -121,13 +122,13 @@ async function verify(fullscreen: boolean, columns: number, entry: 'slash' | 'es
     })],
   })
   const forks: Session[] = []
+  await ctx.plugin(PersistedSessionData)
+  await ctx.plugin(SessionStore)
   ctx.provide('agents', {
-    async create(options: CreateAgentOptions) {
-      const session = createTestSession(options.sessionId, options.seed, {
-        ...createTestSession(options.sessionId).header, createdAt: 1, ...options.meta,
-      }, options.inheritedEventCount)
+    async createFromData(...[data, options]: Parameters<typeof ctx.agents.createFromData>) {
+      const session = RuntimeSession.fromData(data, { mode: 'create' })
       const agent = makeAgent(session)
-      const setup = await options.setup?.(ctx, agent as never)
+      const setup = await options?.setup?.(ctx, agent as never)
       setup?.commit()
       forks.push(session)
       return { agent, dispose: async () => {} }
@@ -221,6 +222,7 @@ async function verify(fullscreen: boolean, columns: number, entry: 'slash' | 'es
     await app.unmount()
     lease.dispose()
     channel.releaseContributions()
+    await ctx.fiber.dispose()
     terminal.dispose()
   }
 }

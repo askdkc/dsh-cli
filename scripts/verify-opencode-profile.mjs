@@ -10,7 +10,7 @@ import { c as createTar, x as extractTar } from 'tar'
 import YAML from 'yaml'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { declineUndecidedKiokukoBuild, isUndecidedKiokukoBuild } from './opencode-profile-build-policy.mjs'
+import { declineUndecidedBuilds, undecidedOptionalBuilds } from './opencode-profile-build-policy.mjs'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const hostDefault = process.argv.includes('--host-default')
 const freshInstall = hostDefault || process.argv.includes('--fresh-install')
@@ -65,17 +65,17 @@ async function installProfile(cli, name, tarball, initialInstall) {
   try {
     run(node, installArgs)
   } catch (error) {
-    // Exercise the documented user choice, not a pre-seeded install policy.
-    // Any other failure or additional undecided package still fails acceptance.
-    if (!(error instanceof Error) || !isUndecidedKiokukoBuild(error.message)) throw error
+    // Exercise the normal profile decision flow. Unknown scripts still fail acceptance.
+    const names = error instanceof Error ? undecidedOptionalBuilds(error.message) : []
+    if (!names.length) throw error
     const profile = join(home, 'profiles', 'dsh-cli')
     const policyPath = join(profile, 'pnpm-workspace.yaml')
     const before = YAML.parse(await readFile(policyPath, 'utf8'))
-    const allowBuilds = declineUndecidedKiokukoBuild(before.allowBuilds)
-    console.log('profile acceptance: explicitly decline optional Kiokuko Lisp compilation, then retry installation')
+    const allowBuilds = declineUndecidedBuilds(before.allowBuilds, names)
+    console.log(`profile acceptance: decline optional builds for ${names.join(', ')} and retry installation`)
     run('pnpm', ['config', 'set', '--location=project', '--json', 'allowBuilds', JSON.stringify(allowBuilds)], profile)
     const after = YAML.parse(await readFile(policyPath, 'utf8'))
-    assert.deepEqual(after, { ...before, allowBuilds: { ...before.allowBuilds, 'kiokuko-dsh': false } }, 'preserve every other profile policy')
+    assert.deepEqual(after, { ...before, allowBuilds }, 'preserve every other profile policy')
     // A failed first add can leave a plain dependency that a second add does
     // not activate. Recover via the public command, never inject bundle rows.
     const installedProfile = JSON.parse(await readFile(join(profile, 'package.json'), 'utf8'))

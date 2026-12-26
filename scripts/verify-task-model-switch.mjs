@@ -1,4 +1,5 @@
 /** Real model-switch/binding/input FIFO, with an offline canonical-host fixture. */
+import { sessionDataFixture } from './lib/seeded-session-fixture.mjs'
 import './lib/fake-home.mjs'
 import assert from 'node:assert/strict'
 import { createChannelOwner } from '../lib/types/dsh-adapter/channel/owner.js'
@@ -41,11 +42,17 @@ async function exercise(failure, serviceDisappears = false) {
       task = canonical(next.session.id, 13)
     },
   }
-  const ctx = { get: key => key === 'agents' ? { create: async options => {
-    assert.equal(options.meta.parentSession, old.agent.session.id)
-    target = makeHandle(options.sessionId, options.meta.parentSession)
-    return target
-  } } : undefined, on: () => () => {}, logger: { warn: message => warnings.push(message) } }
+  const services = {
+    sessionData: sessionDataFixture,
+    agents: {
+      async createFromData(data) {
+        assert.equal(data.meta.parentSession, old.agent.session.id)
+        target = makeHandle(data.sessionId, data.meta.parentSession)
+        return target
+      },
+    },
+  }
+  const ctx = { get: key => services[key], on: () => () => {}, logger: { warn: message => warnings.push(message) } }
   const state = { cwd: process.env.HOME, rows: [], todos: [], working: false,
     agentId: old.agent.id, sessionId: old.agent.session.id, agentBindingGeneration: binding.bind(),
     emit: () => {}, notify: message => warnings.push(message) }

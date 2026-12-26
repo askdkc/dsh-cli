@@ -170,9 +170,23 @@ try {
   }
 
   if (process.argv.includes('--live-session')) {
-    const live = spawnSync(process.execPath, ['--import', 'tsx/esm', join(tuiRoot, 'scripts/verify-live-session.ts'), '--real-upstream'], { cwd: tuiRoot, stdio: 'inherit', env: { ...process.env, HOME: isolation, USERPROFILE: isolation, DSH_HOME: join(isolation, 'dsh-home'), DSH_HARNESS_SOURCE_ROOT: sourceRoot, TSX_TSCONFIG_PATH: join(sourceRoot, 'tsconfig.base.json') } })
-    if (live.error || live.status !== 0) failures.push(`isolated upstream Session failed: ${live.error ?? live.status}`)
-    console.log(`isolated upstream Session ${live.status === 0 ? 'OK' : 'FAIL'}`)
+    // The source JSONL backend uses a native file lock. Build the checkout's
+    // host binding in the disposable tree, as the upstream test suite does.
+    const native = spawnSync(process.execPath, ['--import', 'tsx/esm', 'native/system/scripts/build.ts', '--host-addon-only'], {
+      cwd: sourceRoot, stdio: 'inherit',
+    })
+    if (native.error || native.status !== 0) throw new Error(`upstream native binding build failed: ${native.error ?? native.status}`)
+    // The Session probe checks the exact inherited cut. The full registry
+    // additionally rejects history supplied to the empty-session factory.
+    for (const script of ['verify-live-session.ts', 'verify-agent-lifecycle.mjs']) {
+      const live = spawnSync(process.execPath, ['--import', 'tsx/esm', join(tuiRoot, 'scripts', script), '--real-upstream'], {
+        cwd: tuiRoot, stdio: 'inherit',
+        env: { ...process.env, HOME: isolation, USERPROFILE: isolation, DSH_HOME: join(isolation, 'dsh-home'),
+          DSH_HARNESS_SOURCE_ROOT: sourceRoot, TSX_TSCONFIG_PATH: join(sourceRoot, 'tsconfig.base.json') },
+      })
+      if (live.error || live.status !== 0) failures.push(`isolated upstream ${script} failed: ${live.error ?? live.status}`)
+      console.log(`isolated upstream ${script} ${live.status === 0 ? 'OK' : 'FAIL'}`)
+    }
   }
   if (failures.length) throw new Error(failures.join('\n'))
 } finally {

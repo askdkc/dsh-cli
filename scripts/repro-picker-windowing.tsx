@@ -57,6 +57,7 @@ writeFileSync(
   'utf8',
 )
 
+import { sessionDataFixture } from './lib/seeded-session-fixture.mjs'
 const [
   { PassThrough, Writable },
   React,
@@ -300,8 +301,9 @@ const MODELS = [...Array.from({ length: 30 }, (_, i) => ({
 })), { provider: 'deepseek', id: 'deepseek-v4', name: 'DeepSeek V4', description: 'another provider' }]
 const services: Record<string, unknown> = {
   sessions: { fork(session: { events: readonly unknown[] }) { return { events: session.events } } },
+  sessionData: sessionDataFixture,
   agents: {
-    async create(options: { sessionId: string; seed: readonly unknown[] }) {
+    async createFromData(options: { sessionId: string; seed: readonly unknown[] }) {
       return { agent: makeAgent('fork-1', options.seed), dispose: async () => {} }
     },
   },

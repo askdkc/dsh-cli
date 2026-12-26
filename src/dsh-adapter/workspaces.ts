@@ -7,6 +7,7 @@ export type { TuiWorkspaceTarget, TuiWorkspaceKind, TuiWorkspaceCommand, TuiWork
  * providers for external schemes without coupling the TUI to them.
  */
 
+import { stat } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { basename, isAbsolute, resolve } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -75,7 +76,8 @@ export interface TuiWorkspaceHost {
 
 interface WorkspaceRecordLike {
   id: unknown
-  path: string
+  path?: string
+  defaultEnvironmentId?: string
   title: string
   setTitle(title: string): Promise<void>
   /** Whether the recorded directory still exists (`missing-dir` when not). */
@@ -83,9 +85,26 @@ interface WorkspaceRecordLike {
 }
 
 interface WorkspaceRegistryLike {
+  environments?: { mainDirectory(id: string): string }
   list(): readonly WorkspaceRecordLike[]
   create(path: string, title?: string): Promise<WorkspaceRecordLike>
   delete(id: never): Promise<boolean>
+}
+
+function workspaceDirectory(registry: WorkspaceRegistryLike, workspace: WorkspaceRecordLike): string {
+  if (workspace.defaultEnvironmentId !== undefined && registry.environments) {
+    return registry.environments.mainDirectory(workspace.defaultEnvironmentId)
+  }
+  if (workspace.path !== undefined) return workspace.path
+  throw new Error(`Workspace ${String(workspace.id)} has no main directory`)
+}
+
+// Environment-backed workspaces can share a directory. A path alone must
+// never select an arbitrary registration for a destructive action.
+function workspaceForMutation(registry: WorkspaceRegistryLike, cwd: string): WorkspaceRecordLike | undefined {
+  const matches = registry.list().filter(record => sameCwd(workspaceDirectory(registry, record), cwd))
+  if (matches.length > 1) throw new Error('Multiple workspaces share this directory')
+  return matches[0]
 }
 
 /** Registry-backed list surface for the workspace home screen. */
@@ -108,16 +127,19 @@ export async function listRegistryWorkspaces(
   if (registry === undefined) return []
   const out: RegistryWorkspaceEntry[] = []
   for (const workspace of registry.list()) {
+    const path = workspaceDirectory(registry, workspace)
     let present = true
     try {
-      present = (await workspace.status?.()) !== 'missing-dir'
-    } catch {
+      if (workspace.status) present = await workspace.status() !== 'missing-dir'
+      else if (workspace.defaultEnvironmentId !== undefined) present = (await stat(path)).isDirectory()
+    } catch (error) {
       // An unreadable status is not evidence of absence.
-      present = true
+      const code = (error as NodeJS.ErrnoException)?.code
+      present = code !== 'ENOENT' && code !== 'ENOTDIR'
     }
     out.push({
       id: String(workspace.id),
-      path: workspace.path,
+      path,
       title: workspace.title,
       present,
       sessionCount: 0,
@@ -141,7 +163,7 @@ export async function removeRegistryWorkspace(
   if (runtime === undefined) return false
   const registry = workspaceRegistry(runtime)
   if (registry === undefined) return false
-  const workspace = registry.list().find(candidate => sameCwd(candidate.path, cwd))
+  const workspace = workspaceForMutation(registry, cwd)
   if (workspace === undefined) return false
   // The durable ledger is host-owned: a plugin may only drop a registration
   // for a cwd one of ITS OWN providers still vouches for. `owner === undefined`
@@ -400,12 +422,14 @@ async function listWorkspaces(
       runtimeContext(runtime).logger.warn(`dsh-cli: workspace provider list failed: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
-  for (const workspace of workspaceRegistry(runtime)?.list() ?? []) {
-    if ([...targets.values()].some(target => sameCwd(target.cwd, workspace.path))) continue
-    targets.set(localWorkspaceUri(workspace.path), {
-      ...localWorkspaceTarget(workspace.path),
-      label: workspace.title,
-    })
+  const registry = workspaceRegistry(runtime)
+  if (registry) {
+    for (const workspace of registry.list()) {
+      const path = workspaceDirectory(registry, workspace)
+      if ([...targets.values()].some(target => sameCwd(target.cwd, path))) continue
+      const target = localWorkspaceTarget(path)
+      targets.set(target.uri, { ...target, label: workspace.title })
+    }
   }
   if (![...targets.values()].some(target => sameCwd(target.cwd, currentCwd))) {
     const local = localWorkspaceTarget(currentCwd)
@@ -524,7 +548,7 @@ async function renameWorkspace(
   }
   const registry = workspaceRegistry(runtime)
   if (registry === undefined) throw new Error('workspace registry is unavailable')
-  const workspace = registry.list().find(candidate => sameCwd(candidate.path, cwd))
+  const workspace = workspaceForMutation(registry, cwd)
     ?? await registry.create(cwd, normalizedTitle)
   await workspace.setTitle(normalizedTitle)
   return { ...describeWorkspace(runtime, cwd, owner), label: normalizedTitle }
@@ -561,7 +585,9 @@ function workspaceRegistry(runtime: TuiWorkspaceRuntime): WorkspaceRegistryLike 
 }
 
 function withStoredTitle(runtime: TuiWorkspaceRuntime, target: TuiWorkspaceTarget): TuiWorkspaceTarget {
-  const workspace = workspaceRegistry(runtime)?.list().find(candidate => sameCwd(candidate.path, target.cwd))
+  const registry = workspaceRegistry(runtime)
+  if (!registry) return target
+  const workspace = registry.list().find(candidate => sameCwd(workspaceDirectory(registry, candidate), target.cwd))
   return workspace === undefined ? target : { ...target, label: workspace.title }
 }
 

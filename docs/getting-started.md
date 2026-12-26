@@ -78,6 +78,8 @@ allowBuilds:
   kiokuko-dsh: false
 ```
 
+如果 pnpm 还列出 `core-js` 且尚未配置该包的构建决定，可在同一 `allowBuilds` 下添加 `core-js: false`，跳过其可选的 postinstall 脚本。
+
 **仅对于失败的首次安装**，检查 profile 的 `package.json`。若 `@askdkc/dsh-cli`
 已列为依赖，却不在 `dsh.profile.bundles` 中，说明 DSH 留下了未激活的依赖。
 先移除该未完成的安装，再重新添加；这不会删除 profile 或凭据：

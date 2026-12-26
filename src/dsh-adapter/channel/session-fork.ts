@@ -1,11 +1,11 @@
-import type { AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { AgentHandle } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { randomUUID } from 'node:crypto'
 import { t } from '../../i18n.js'
 import { resolveDshProfileName } from '../../update.js'
 import { resumeCommand } from '../../sessionHistory.js'
-import { appendSessionTitle, liveSessionCreateOptions, sliceLiveSessionSeed } from '../compat/index.js'
+import { appendSessionTitle, createSeededAgent, sliceLiveSessionSeed } from '../compat/index.js'
 import { composePreset, runningPresetOf } from '../presets.js'
 import { attachSessionToWorkspace } from '../workspace.js'
 import { reserveMount, type MountReservation } from '../../sessionMounts.js'
@@ -28,9 +28,7 @@ export function createForkSessionAction(
   },
 ) {
   return async (): Promise<boolean> => {
-    const agents = ctx.get('agents') as
-      | { create(options: CreateAgentOptions): Promise<AgentHandle> }
-      | undefined
+    const agents = ctx.get('agents')
     if (!agents) {
       deps.notify(t('fork-unavailable'), { color: 'error' })
       return false
@@ -66,7 +64,7 @@ export function createForkSessionAction(
     const reservation: MountReservation = reserved.ok ? reserved.reservation : { settle: () => {}, abandon: () => {} }
     let detached: { handle: AgentHandle; release(): Promise<void> }
     try {
-      detached = await deps.createDetachedHandle(() => agents.create(liveSessionCreateOptions({
+      detached = await deps.createDetachedHandle(() => createSeededAgent(ctx, agents, {
         sessionId: childId,
         seed,
         inheritedCount: seed.length,
@@ -77,7 +75,7 @@ export function createForkSessionAction(
         agentPreset: forkComposed.agentPreset,
         agentOptions: { provider: state.provider, model: state.model },
         setup: forkComposed.setup,
-      })))
+      }))
     } catch {
       reservation.abandon()
       deps.notify(t('fork-create-failed'), { color: 'error' })

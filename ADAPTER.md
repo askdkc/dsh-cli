@@ -52,6 +52,7 @@ Web 的 insert ID 冲突、禁用所有权和 TUI 与 Web 的有意差异按结�
   `@latest` 覆盖项，重新生成两份锁文件，确保便携包使用与开发环境相同的版本。
 - CI `upstream-contract` 检出上游默认分支并记录 commit SHA；源码类型声明来自该 checkout，
   安装与升级测试单独解析一次 `@deepseek-ai/dsh@latest`，共用该版本。
+  如果 `next` 或 `alpha` 比 `latest` 更新，另用版本号最高的预发布包验证新 profile 的安装和交互。
   即使版本号相同，CI 也分别验证源码与已安装包的 Web patch。`DSH_HARNESS_SOURCE_ROOT` 优先，否则使用相邻的
   `deepseek-harness`。显式指定或 CI 必需的源码缺失时失败。
 - 旧 SQLite 迁移工具的依赖闭包继续隔离在 `vendor/sqlite-island`，不限制当前 host。
@@ -64,6 +65,7 @@ Web 的 insert ID 冲突、禁用所有权和 TUI 与 Web 的有意差异按结�
 前台 shell 使用 `execute(resolve(spec)).result()`，失败不重复执行。
 工具结果直接读取 V4 消息的 `content`、`isError` 和 call-ID。
 Live Session 使用 `snapshotEvents()`、exclusive `seq` 与 `inheritedEventCount`。
+带历史的会话先经 `sessionData.create` 写入种子和继承边界，再由 `agents.createFromData` 接管写入句柄。
 持久化通过 `open(id, 'read')` 读取，并始终关闭 handle；列表消费 `list({ signal })` 的 snapshot。
 
 Loader 行只调度 TUI runtime，Config 仍由原 Loader 行拥有。

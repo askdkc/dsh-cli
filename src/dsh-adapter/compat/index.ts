@@ -6,7 +6,7 @@
  */
 export {
   appendInterruptedTurnEnd,
-  liveSessionCreateOptions,
+  createSeededAgent,
   liveSessionListingFields,
   liveSessionOffset,
   sliceLiveSessionSeed,

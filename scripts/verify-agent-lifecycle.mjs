@@ -4,7 +4,8 @@
  * Run after build: node scripts/verify-agent-lifecycle.mjs
  */
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
@@ -25,7 +26,17 @@ const root = mkdtempSync(join(tmpdir(), 'dsh-cli-lifecycle-'))
 process.env.HOME = root
 process.env.USERPROFILE = root
 process.env.DSH_HOME = join(root, 'home')
-const { createChannel } = await import('../lib/types/dsh-adapter/channel.js')
+const fromSource = process.argv.includes('--real-upstream')
+if (fromSource) {
+  const checkout = realpathSync(process.env.DSH_HARNESS_SOURCE_ROOT)
+  for (const name of ['agent', 'agent-loop', 'session-data']) {
+    const entry = fileURLToPath(import.meta.resolve(`@deepseek-ai/dsh-${name}`))
+    assert.equal(realpathSync(entry), join(checkout, 'packages/core', name, 'src/index.ts'))
+  }
+}
+const { createChannel } = fromSource
+  ? await import('../src/dsh-adapter/channel.ts')
+  : await import('../lib/types/dsh-adapter/channel.js')
 const firstStream = Promise.withResolvers()
 const hangingStream = Promise.withResolvers()
 let requests = 0
@@ -89,7 +100,7 @@ try {
     async execute() { toolRuns++; return 'tool output' },
   }))
   const handle = await ctx.agents.create({
-    sessionId: 'lifecycle-983', cwd: root, agentOptions: { provider: 'scripted', model: 'scripted' },
+    sessionId: 'lifecycle-983', meta: { cwd: root }, agentOptions: { provider: 'scripted', model: 'scripted' },
   })
   channel = createChannel(ctx, handle.agent, {
     handle, cwd: root, provider: 'scripted', model: 'scripted', effort: 'max', activity: false,
@@ -115,17 +126,30 @@ try {
   assert.ok(target)
   assert.equal(await channel.rewindTo(target), 'tool prompt')
   assert.notEqual(channel.agentId, originalId)
+  const child = ctx.agents.get(channel.agentId).session
+  assert.equal(child.header.parentSession, originalId)
+  assert.equal(child.header.isSeeded, true)
+  assert.ok(child.inheritedEventCount > 0)
+  assert.equal(child.snapshotEvents()[child.inheritedEventCount].type, 'session/end-seed')
   assert.ok(channel.rows.some(row => row.text === 'first reply'))
   assert.ok(!channel.rows.some(row => row.text === 'after tool'))
+  assert.equal(await channel.forkSession(), true)
+  assert.equal(channel.agentId, child.id, 'detached fork preserves the foreground session')
+  const cut = child.seq
+  assert.equal(await channel.switchModel('scripted', 'alternate'), true)
+  const switched = ctx.agents.get(channel.agentId).session
+  assert.equal(switched.header.parentSession, child.id)
+  assert.equal(switched.inheritedEventCount, cut)
+  assert.ok(channel.rows.some(row => row.text === 'first reply'))
   assert.equal(await channel.newSession(), true)
   assert.equal(channel.rows.some(row => row.kind === 'user'), false)
   const resumed = await channel.resumeTo(originalId)
   assert.equal(resumed.ok, true, JSON.stringify(resumed))
   assert.ok(channel.rows.some(row => row.text === 'after tool'), 'resume replays persisted V4 messages')
-  assert.equal(requests, 4, 'rewind/new/resume do not replay claimed prompts into the model')
+  assert.equal(requests, 4, 'rewind/fork/switch/new/resume do not replay claimed prompts into the model')
   // Keep the real registry entry and JSONL writer alive while disposal drains.
   // Agent View must wait, then resume from disk rather than adopt that dying Agent.
-  const retiring = await ctx.agents.create({ sessionId: 'retiring-view', cwd: root })
+  const retiring = await ctx.agents.create({ sessionId: 'retiring-view', meta: { cwd: root } })
   retiring.agent.session.append('session/title', { title: 'Retiring session', messageSeqs: [], source: { kind: 'user' } })
   const close = Promise.withResolvers()
   const enteredClose = Promise.withResolvers()
@@ -155,7 +179,7 @@ try {
     assert.ok(restored, 'attach registers the restored Agent')
     assert.notEqual(restored, retiring.agent, 'attach resumes a fresh Agent after close')
     assert.equal(switching.agentId, String(restored.session.id), 'the restored Agent is attached to the channel')
-    const pending = await ctx.agents.create({ sessionId: 'pending-selection', cwd: root,
+    const pending = await ctx.agents.create({ sessionId: 'pending-selection', meta: { cwd: root },
       agentOptions: { provider: 'scripted', model: 'old' } })
     pending.agent.model.select({ provider: 'scripted', model: 'next', reasoningEffort: 'low' })
     await pending.dispose()
@@ -168,7 +192,7 @@ try {
     close.resolve()
     switching.releaseContributions()
   }
-  console.log('agent lifecycle OK (real async factory, streaming, tool, cancel, rewind, new, JSONL resume)')
+  console.log('agent lifecycle OK (real async factory, streaming, tool, cancel, rewind, fork, model switch, new, JSONL resume)')
 } finally {
   firstStream.resolve()
   hangingStream.resolve()

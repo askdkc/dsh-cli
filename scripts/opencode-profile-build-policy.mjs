@@ -1,15 +1,29 @@
 import assert from 'node:assert/strict'
 
-/** Decline optional compilation only when the profile has no build decision. */
-export function declineUndecidedKiokukoBuild(allowBuilds) {
-  const decision = allowBuilds?.['kiokuko-dsh']
-  assert.ok(decision === undefined || decision === 'set this to true or false', 'never overwrite an existing build decision')
-  return { ...allowBuilds, 'kiokuko-dsh': false }
+const optionalBuilds = new Set(['kiokuko-dsh', 'core-js'])
+
+/** Decline the optional hooks reported by pnpm without overriding existing decisions. */
+export function declineUndecidedBuilds(allowBuilds, names) {
+  const result = { ...allowBuilds }
+  for (const name of names) {
+    assert.ok(optionalBuilds.has(name), 'unexpected build script')
+    const decision = result[name]
+    assert.ok(decision === undefined || decision === 'set this to true or false', 'never overwrite an existing build decision')
+    result[name] = false
+  }
+  return result
 }
 
-/** Recognize only the single optional package, across pnpm 11/12 diagnostics. */
-export function isUndecidedKiokukoBuild(message) {
+/** Accept only an unambiguous pnpm 11/12 diagnostic listing known optional hooks. */
+export function undecidedOptionalBuilds(message) {
   const code = /(?:^|\n)(?:\[ERR_PNPM_IGNORED_BUILDS\]|Error: ERR_PNPM_IGNORED_BUILDS)(?:\s|$)/u.test(message)
-  const packages = [...message.matchAll(/Ignored build scripts: ([^\r\n]+)/gu)]
-  return code && packages.length === 1 && /^kiokuko-dsh@[0-9][0-9A-Za-z.+-]*\s*$/u.test(packages[0][1])
+  const lists = [...message.matchAll(/Ignored build scripts: ([^\r\n]+)/gu)]
+  if (!code || lists.length !== 1) return []
+  const names = []
+  for (const item of lists[0][1].trim().split(/,\s*/u)) {
+    const name = /^([a-z-]+)@[0-9][0-9A-Za-z.+-]*$/u.exec(item)?.[1]
+    if (!optionalBuilds.has(name) || names.includes(name)) return []
+    names.push(name)
+  }
+  return names
 }

@@ -85,6 +85,7 @@ writeFileSync(joinPath(isolatedHome, '.dsh-cli', 'extension-grants.json'), JSON.
   },
 }))
 
+import { sessionDataFixture } from './lib/seeded-session-fixture.mjs'
 const [
   { PassThrough, Writable },
   React,
@@ -209,6 +210,7 @@ function makeServices(
   }
   return {
     sessions: { fork(session: { events: readonly unknown[] }) { return { events: session.events } } },
+    sessionData: sessionDataFixture,
     agents: {
       get(id: string) { return agentsById.get(id) },
       // Unique ids per creation — state.agentId comparisons (stale-drop)
@@ -217,6 +219,9 @@ function makeServices(
         forkSeq += 1
         const agent = remember(makeAgent(`fork-${forkSeq}`, options.seed ?? [], captured))
         return { agent, dispose: async () => {} }
+      },
+      async createFromData(data: { sessionId: string; seed: readonly unknown[] }) {
+        return this.create(data)
       },
       // Real dsh derives the agent id from the session: resuming session A
       // yields a NEW agent object whose id equals the ORIGINAL agent's id
