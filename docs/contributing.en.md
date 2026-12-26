@@ -250,7 +250,7 @@ CI separately routes changes using the path allowlist in
   the actual local verification scope.
 
 If GitHub cannot assign a hosted macOS runner, `.github/workflows/retry-macos.yml`
-retries once after CI finishes. Each affected job must have no runner, no steps
+retries up to twice after CI finishes. A manual rerun stops automatic retries. Each affected job must have no runner, no steps
 and a runner allocation failure annotation. The retry includes dependent jobs
 and skips superseded runs, manual cancellations and independent test failures.
 Run `node --test scripts/ci-macos-retry.test.mjs` to check the decision logic.

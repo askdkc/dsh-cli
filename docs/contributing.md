@@ -187,7 +187,7 @@ CI 另按 `.github/workflows/ci.yml` 的 `changes` 路径白名单分流：`AGEN
 重建不代表 CI 会跳过；提交时保留所需门禁并如实说明本地验证范围。
 
 如果 GitHub 无法分配托管的 macOS runner，`.github/workflows/retry-macos.yml`
-会在 CI 结束后自动重试一次。每个受影响的任务都必须没有分配到 runner、没有执行步骤，
+会在 CI 结束后最多自动重试两次。手动重跑后停止自动重试。每个受影响的任务都必须没有分配到 runner、没有执行步骤，
 并带有分配失败的注解。重试包含依赖这些任务的下游任务。已有更新的运行、手动取消
 或同时有其他测试失败时不重试。运行 `node --test scripts/ci-macos-retry.test.mjs` 可验证判定逻辑。
 

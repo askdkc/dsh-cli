@@ -31,7 +31,7 @@ const notice = {
   message: 'Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.',
 }
 
-async function replay(jobs, { runs = [run], annotations = () => [allocation, notice] } = {}) {
+async function replay(jobs, { event = run, runs = [event], annotations = () => [allocation, notice] } = {}) {
   const requests = []
   const github = {
     rest: {
@@ -46,20 +46,20 @@ async function replay(jobs, { runs = [run], annotations = () => [allocation, not
       if (route === github.rest.checks.listAnnotations) return annotations(params.check_run_id)
       assert.equal(route, 'GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs')
       assert.equal(params.run_id, run.id)
-      assert.equal(params.attempt_number, 1)
+      assert.equal(params.attempt_number, event.run_attempt)
       return jobs
     },
     async request(route, params) { requests.push([route, params]) },
   }
-  await runScript(github, { repo, payload: { workflow_run: run } }, { info() {}, notice() {} })
+  await runScript(github, { repo, payload: { workflow_run: event } }, { info() {}, notice() {} })
   return requests
 }
 
-test('only failed first attempts of CI can enter the write job, without checkout', () => {
+test('only the first two failed attempts of CI can enter the write job, without checkout', () => {
   assert.deepEqual(workflow.on.workflow_run, { workflows: ['CI'], types: ['completed'] })
   assert.match(retry.if, /workflow_run\.path == '\.github\/workflows\/ci\.yml'/)
   assert.match(retry.if, /workflow_run\.conclusion == 'failure'/)
-  assert.match(retry.if, /workflow_run\.run_attempt == 1$/)
+  assert.match(retry.if, /workflow_run\.run_attempt <= 2$/)
   assert.equal(retry['runs-on'], 'ubuntu-latest')
   assert.deepEqual(retry.permissions, { actions: 'write', checks: 'read' })
   assert.equal(retry.steps.length, 1)
@@ -98,5 +98,15 @@ test('a newer run, manual retry or missing run makes the original event stale', 
   for (const runs of [[], [{ ...run, run_attempt: 2 }], [{ ...run, status: 'queued' }],
     [run, { ...run, id: 13, run_number: 5 }]]) {
     assert.deepEqual(await replay([platform], { runs }), [])
+  }
+})
+
+test('only a failed automatic retry can request the final attempt', async () => {
+  const event = { ...run, run_attempt: 2, triggering_actor: { login: 'github-actions[bot]' } }
+  assert.deepEqual(await replay([standalone, gate], { event }), [
+    ['POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun', { ...repo, job_id: standalone.id }],
+  ])
+  for (const triggering_actor of [undefined, { login: 'maintainer' }]) {
+    assert.deepEqual(await replay([standalone, gate], { event: { ...event, triggering_actor } }), [])
   }
 })
