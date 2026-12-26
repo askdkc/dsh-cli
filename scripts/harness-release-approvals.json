@@ -418,7 +418,7 @@
   ],
   "root": {
     "dshVersions": [
-      "0.3.0-rc.4"
+      "0.3.0-rc.5"
     ],
     "extraExempt": [
       "@askdkc/dsh-lsp-server@0.1.14"
@@ -443,7 +443,7 @@
   },
   "standalone": {
     "dshVersions": [
-      "0.3.0-rc.4"
+      "0.3.0-rc.5"
     ],
     "extraExempt": [],
     "extraKnown": []

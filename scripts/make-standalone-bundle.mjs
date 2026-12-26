@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import YAML from 'yaml'
-import { reportLockChanges, verifyWorkspace } from './lib/harness-release-policy.mjs'
+import { lockedStandaloneVersion, reportLockChanges, verifyWorkspace } from './lib/harness-release-policy.mjs'
 import { standaloneTarget, stageStandaloneLauncher, pruneForeignPackages, prepareTargetPty } from './lib/standalone-layout.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -72,6 +72,7 @@ const runtimeTar = join(standaloneDir, 'runtime.tar.gz')
 // 仍遵守 minimumReleaseAge，避免选到刚发布的第三方依赖；随后 frozen
 // install 严格使用生成的锁文件。
 const approvedStandaloneLock = verifyWorkspace('standalone')
+const hostVersion = lockedStandaloneVersion(approvedStandaloneLock)
 const workspaceYamlPath = join(standaloneDir, 'pnpm-workspace.yaml')
 const standalonePkgPath = join(standaloneDir, 'package.json')
 const workspaceConfig = YAML.parse(readFileSync(workspaceYamlPath, 'utf8'))
@@ -110,6 +111,9 @@ if (existsSync(standalonePkgPath)) {
   }
   delete sPkg.dependencies['dsh-cli']
   sPkg.dependencies[pkg.name] = `file:${join(temporaryDir, packed.filename)}`
+  // Adding a local tarball re-resolves floating tags. Keep the reviewed host
+  // even when npm moves latest between the lockfile update and this build.
+  sPkg.dependencies['@deepseek-ai/dsh'] = hostVersion
   // Use the same package manager as CI, even in the temporary workspace.
   sPkg.packageManager = pkg.packageManager
   writeFileSync(standalonePkgPath, `${JSON.stringify(sPkg, null, 2)}\n`, 'utf8')
@@ -132,6 +136,7 @@ console.log('    正在执行 pnpm install…')
 // fork 本体使用本地 tarball，不需要 registry 年龄豁免。
 execSync('pnpm install --frozen-lockfile', { cwd: standaloneDir, stdio: 'inherit' })
 const metadata = readRuntimeMetadata(standaloneDir)
+if (metadata.dshVersion !== hostVersion) throw new Error(`Expected DSH ${hostVersion}, installed ${metadata.dshVersion}`)
 const smokeHome = join(temporaryDir, 'smoke-home')
 ensureProfile({ home: smokeHome, runtimeRoot: standaloneDir, cliVersion: metadata.cliVersion })
 // Validate the real host graph before spending time archiving it. Keep resolved

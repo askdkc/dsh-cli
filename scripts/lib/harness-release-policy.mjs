@@ -76,6 +76,16 @@ export function verifyWorkspace(workspace, dir = directories[workspace]) {
   return packages
 }
 
+// Several releases may be approved during an update. Only the one actually
+// locked by the standalone template may be packaged.
+export function lockedStandaloneVersion(packages) {
+  const prefix = '@deepseek-ai/dsh@'
+  const hosts = Object.keys(packages).filter(key => key.startsWith(prefix))
+  assert.equal(hosts.length, 1, 'Expected one locked standalone DSH host')
+  checkExact(hosts[0])
+  return hosts[0].slice(prefix.length)
+}
+
 export function reportLockChanges(before, after, label) {
   for (const [key, entry] of Object.entries(after)) {
     if (Object.hasOwn(before, key)) {

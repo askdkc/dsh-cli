@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import YAML from 'yaml'
 import approvals from './harness-release-approvals.json' with { type: 'json' }
-import { exclusions, reportLockChanges, verifyWorkspace } from './lib/harness-release-policy.mjs'
+import { exclusions, lockedStandaloneVersion, reportLockChanges, verifyWorkspace } from './lib/harness-release-policy.mjs'
 
 const entry = { resolution: { integrity: 'sha512-original' } }
 function verifyFixture(t, key, overrides = {}) {
@@ -27,6 +27,14 @@ function verifyFixture(t, key, overrides = {}) {
 
 const agent = '@deepseek-ai/dsh-agent'
 const version = approvals.root.dshVersions[0]
+
+test('standalone builds select the single locked host independently of dist-tags or subpackages', () => {
+  const packages = { '@deepseek-ai/dsh-agent@2.0.0': entry, '@deepseek-ai/dsh@1.0.0-rc.1': entry }
+  assert.equal(lockedStandaloneVersion(packages), '1.0.0-rc.1')
+  assert.throws(() => lockedStandaloneVersion({}), /one locked/)
+  assert.throws(() => lockedStandaloneVersion({ ...packages, '@deepseek-ai/dsh@2.0.0': entry }), /one locked/)
+  assert.throws(() => lockedStandaloneVersion({ '@deepseek-ai/dsh@latest': entry }), /exact package/)
+})
 
 test('updates and standalone staging resolve floating first-party tags to the tested root versions', () => {
   const read = path => YAML.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))

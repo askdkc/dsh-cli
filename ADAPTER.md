@@ -57,7 +57,8 @@ Web 的 insert ID 冲突、禁用所有权和 TUI 与 Web 的有意差异按结�
   `deepseek-harness`。显式指定或 CI 必需的源码缺失时失败。
 - 旧 SQLite 迁移工具的依赖闭包继续隔离在 `vendor/sqlite-island`，不限制当前 host。
 - 上游实际 API 变化在 `src/dsh-adapter/` 内修复；不因版本更新增加旧版分支。
-- standalone 从实际安装的 DSH manifest 取得版本和 CLI 入口，使用官方 base + TUI bundle。
+- standalone 更新锁文件时跟随 `latest`。打包时临时工作区使用锁定的 DSH 版本，
+  从实际安装的 manifest 核对版本并取得 CLI 入口，使用官方 base + TUI bundle。
   自动生成的旧 patch 可迁移；用户编辑的 patch 和 profile 字段不会被覆盖。
 
 ## 当前 API 接缝
